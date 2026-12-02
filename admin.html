@@ -55,6 +55,10 @@
   .paytext { margin:0; font-family:inherit; font-size:14px; white-space:pre; line-height:1.7; }
   #payTable td { vertical-align:top; }
   #payTable input[type=checkbox] { width:18px; height:18px; }
+  .apvbtn { border:1px solid var(--ok); color:var(--ok); background:#fff; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:12px; }
+  .tag.wait { background:#fdf0d5; color:#a55200; }
+  .proc.pend { background:#fdf0d5; }
+  body.noapv .apvOnly { display:none !important; }
   .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#1d2430; color:#fff; padding:10px 18px; border-radius:8px; font-size:14px; display:none; z-index:20; }
 </style>
 </head>
@@ -82,6 +86,7 @@
       <button data-t="list" class="on">明細</button>
       <button data-t="person">人別集計</button>
       <button data-t="ukeoi">請負の進み具合</button>
+      <button data-t="company">協力会社別</button>
       <button data-t="pay">支払い通知</button>
       <button data-t="excel">Excel出力</button>
     </div>
@@ -92,6 +97,13 @@
         <select id="fType"><option value="">常用・請負</option><option>常用</option><option>請負</option></select>
         <input id="fSite" placeholder="現場名で絞り込み">
         <label class="hint" style="align-self:center"><input type="checkbox" id="fExtra"> 追加手当ありだけ</label>
+        <label class="hint apvOnly" style="align-self:center"><input type="checkbox" id="fPending"> 未承認だけ</label>
+      </div>
+      <div class="filters apvOnly" id="approveBar">
+        <button class="btn sm" id="apvSel">チェックした入力を承認</button>
+        <button class="sbtn" id="apvAll">表示中の未承認をすべて承認</button>
+        <button class="sbtn" id="unapvSel">チェックした入力の承認を取消</button>
+        <span class="hint" id="apvInfo" style="align-self:center"></span>
       </div>
       <div class="panel"><table id="listTable"></table></div>
     </section>
@@ -101,14 +113,24 @@
     </section>
 
     <section id="t-ukeoi" class="hide">
-      <div class="legend"><span><i style="background:#e3f4ea"></i>完了済み</span><span><i style="background:#fff4e6"></i>この締めの期間に完了(今回の支払い)</span></div>
+      <div class="filters">
+        <select id="uStatus"><option value="">状態:すべて</option><option>施工前</option><option>施工中</option><option>完工</option><option>失注</option></select>
+      </div>
+      <div class="legend"><span><i style="background:#e3f4ea"></i>完了済み</span><span><i style="background:#fff4e6"></i>この締めの期間に完了(今回の支払い)</span><span class="apvOnly"><i style="background:#fdf0d5;border:1px dashed #e8780c"></i>完了の入力あり・承認待ち</span></div>
       <div class="panel"><table id="ukeoiTable"></table></div>
+    </section>
+
+    <section id="t-company" class="hide">
+      <div class="panel"><table id="companyTable"></table></div>
+      <p class="hint">「作業者」シートの「所属会社」でまとめています(空欄の人は自社)。金額は日々の入力の合計です。請負の工程ごとの支払い(台帳)は現場単位のため含みません。</p>
     </section>
 
     <section id="t-pay" class="hide">
       <div class="filters">
         <select id="pWorker"><option value="">支払い対象者:全員</option></select>
+        <select id="pCompany"><option value="">会社:すべて</option></select>
         <select id="pType"><option value="">常用・請負</option><option>常用</option><option>請負</option></select>
+        <label class="hint apvOnly" style="align-self:center"><input type="checkbox" id="pInc"> 未承認も含める</label>
         <span class="hint" id="pPayDate" style="align-self:center"></span>
       </div>
       <div class="filters">
@@ -134,7 +156,7 @@
 
 <script src="api.js"></script>
 <script>
-  var PIN = '', DATA = null, PAYDATES = {}, PAYSEL = {};
+  var PIN = '', DATA = null, PAYDATES = {}, PAYSEL = {}, LISTSEL = {}, LISTROWS = [];
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function yen(n) { return Number(n || 0).toLocaleString('ja-JP'); }
@@ -181,14 +203,21 @@
       var pcur = $('pWorker').value;
       $('pWorker').innerHTML = '<option value="">支払い対象者:全員</option>' + names.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
       if (names.indexOf(pcur) >= 0) $('pWorker').value = pcur;
-      renderKpis(); renderList(); renderPerson(); renderUkeoi(); renderPay();
+      document.body.classList.toggle('noapv', !d.needApproval);
+      var comps = []; d.records.forEach(function (r) { if (comps.indexOf(r.company) < 0) comps.push(r.company); });
+      comps.sort(function (a, b) { return a === '自社' ? -1 : b === '自社' ? 1 : a < b ? -1 : 1; });
+      var ccur = $('pCompany').value;
+      $('pCompany').innerHTML = '<option value="">会社:すべて</option>' + comps.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('');
+      if (comps.indexOf(ccur) >= 0) $('pCompany').value = ccur;
+      LISTSEL = {};
+      renderKpis(); renderList(); renderPerson(); renderUkeoi(); renderCompany(); renderPay();
     });
   }
 
   $('tabs').onclick = function (e) {
     var b = e.target.closest('button'); if (!b) return;
     Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
-    ['list', 'person', 'ukeoi', 'pay', 'excel'].forEach(function (t) { $('t-' + t).classList.toggle('hide', t !== b.getAttribute('data-t')); });
+    ['list', 'person', 'ukeoi', 'company', 'pay', 'excel'].forEach(function (t) { $('t-' + t).classList.toggle('hide', t !== b.getAttribute('data-t')); });
     if (b.getAttribute('data-t') === 'pay') load();
   };
 
@@ -204,37 +233,71 @@
       ['追加手当', '¥' + yen(sum('extra'))],
       ['日々の金額 合計', '¥' + yen(sum('total'))],
       ['請負 今回支払(税抜)', '¥' + yen(pay)]
-    ].map(function (k) { return '<div class="kpi"><div class="l">' + k[0] + '</div><div class="v">' + k[1] + '</div></div>'; }).join('');
+    ].concat(DATA.needApproval ? [['未承認の入力', DATA.records.filter(function (r) { return !r.approved; }).length + ' 件']] : []).map(function (k) { return '<div class="kpi"><div class="l">' + k[0] + '</div><div class="v">' + k[1] + '</div></div>'; }).join('');
   }
 
-  ['fWorker', 'fType', 'fSite', 'fExtra'].forEach(function (id) { $(id).addEventListener('input', renderList); $(id).addEventListener('change', renderList); });
+  ['fWorker', 'fType', 'fSite', 'fExtra', 'fPending'].forEach(function (id) { $(id).addEventListener('input', renderList); $(id).addEventListener('change', renderList); });
 
   function renderList() {
     if (!DATA) return;
-    var w = $('fWorker').value, t = $('fType').value, s = $('fSite').value.trim(), x = $('fExtra').checked;
+    var need = DATA.needApproval;
+    var w = $('fWorker').value, t = $('fType').value, s = $('fSite').value.trim(), x = $('fExtra').checked, pd = need && $('fPending').checked;
     var rows = DATA.records.filter(function (r) {
-      return (!w || r.worker === w) && (!t || r.type === t) && (!s || r.site.indexOf(s) >= 0) && (!x || r.extra);
+      return (!w || r.worker === w) && (!t || r.type === t) && (!s || r.site.indexOf(s) >= 0) && (!x || r.extra) && (!pd || !r.approved);
     }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.created < b.created ? -1 : 1); });
-    if (!rows.length) { $('listTable').innerHTML = '<tr><td class="empty">この締めの入力はまだありません</td></tr>'; return; }
+    LISTROWS = rows;
+    var pend = DATA.records.filter(function (r) { return !r.approved; }).length;
+    $('apvInfo').textContent = pend ? '未承認 ' + pend + '件(承認するまで台帳・支払い通知に載りません)' : 'すべて承認済みです';
+    if (!rows.length) { $('listTable').innerHTML = '<tr><td class="empty">この条件の入力はありません</td></tr>'; return; }
     var tb = 0, te = 0;
-    $('listTable').innerHTML = '<thead><tr><th>作業日</th><th>種別</th><th>現場</th><th>作業者</th><th>作業内容</th><th>工程</th><th class="n">基本</th><th class="n">追加</th><th>追加理由</th><th class="n">合計</th><th>入力者</th><th></th></tr></thead><tbody>' +
+    $('listTable').innerHTML = '<thead><tr>' + (need ? '<th><input type="checkbox" id="chkAll" title="表示中をすべて選ぶ"></th>' : '') +
+      '<th>作業日</th><th>種別</th><th>現場</th><th>作業者</th><th>作業内容</th><th>工程</th><th class="n">基本</th><th class="n">追加</th><th>追加理由</th><th class="n">合計</th><th>入力者</th>' +
+      (need ? '<th>承認</th>' : '') + '<th></th></tr></thead><tbody>' +
       rows.map(function (r) {
         tb += r.base; te += r.extra;
-        return '<tr><td>' + md(r.date) + '</td><td><span class="tag' + (r.type === '請負' ? ' k' : '') + '">' + esc(r.type) + '</span></td><td>' + esc(r.site) + '</td><td>' + esc(r.worker) + '</td>' +
+        return '<tr>' + (need ? '<td><input type="checkbox" class="rchk" data-id="' + esc(r.id) + '"' + (LISTSEL[r.id] ? ' checked' : '') + '></td>' : '') +
+          '<td>' + md(r.date) + '</td><td><span class="tag' + (r.type === '請負' ? ' k' : '') + '">' + esc(r.type) + '</span></td><td>' + esc(r.site) + '</td><td>' + esc(r.worker) + '</td>' +
           '<td class="wrap">' + esc(r.content) + '</td><td>' + (r.process ? esc(r.process) + (r.done ? ' <span class="tag ok">完了</span>' : '') : '') + '</td>' +
           '<td class="n">' + yen(r.base) + '</td><td class="n">' + (r.extra ? '<span class="plus">+' + yen(r.extra) + '</span>' : '') + '</td><td class="wrap">' + esc(r.reason) + '</td>' +
           '<td class="n"><b>' + yen(r.total) + '</b></td><td class="hint">' + esc(r.inputBy) + '</td>' +
+          (need ? '<td>' + (r.approved ? '<span class="tag ok">承認済み</span>' : '<button class="apvbtn" data-id="' + esc(r.id) + '">承認</button>') + '</td>' : '') +
           '<td><button class="del" data-id="' + esc(r.id) + '">取消</button></td></tr>';
       }).join('') +
-      '<tr class="foot"><td colspan="6">合計 ' + rows.length + '件</td><td class="n">' + yen(tb) + '</td><td class="n">' + yen(te) + '</td><td></td><td class="n">' + yen(tb + te) + '</td><td colspan="2"></td></tr></tbody>';
+      '<tr class="foot">' + (need ? '<td></td>' : '') + '<td colspan="6">合計 ' + rows.length + '件</td><td class="n">' + yen(tb) + '</td><td class="n">' + yen(te) + '</td><td></td><td class="n">' + yen(tb + te) + '</td><td colspan="' + (need ? 3 : 2) + '"></td></tr></tbody>';
   }
 
   $('listTable').onclick = function (e) {
+    var a = e.target.closest('.apvbtn');
+    if (a) { a.disabled = true; approve([a.getAttribute('data-id')], true); return; }
     var b = e.target.closest('.del'); if (!b) return;
     var r = DATA.records.filter(function (x) { return x.id === b.getAttribute('data-id'); })[0];
     if (!confirm(md(r.date) + ' ' + r.site + ' / ' + r.worker + ' の入力を取り消しますか?\n(スプレッドシートの行は残り、「削除」と記録されます)')) return;
     b.disabled = true;
     run('adminDelete', [PIN, r.id], load, function (e) { b.disabled = false; showErr(e); });
+  };
+  $('listTable').addEventListener('change', function (e) {
+    if (e.target.id === 'chkAll') {
+      LISTROWS.forEach(function (r) { LISTSEL[r.id] = e.target.checked; });
+      Array.prototype.forEach.call(document.querySelectorAll('#listTable .rchk'), function (c) { c.checked = e.target.checked; });
+      return;
+    }
+    if (e.target.classList.contains('rchk')) LISTSEL[e.target.getAttribute('data-id')] = e.target.checked;
+  });
+  function approve(ids, on) {
+    if (!ids.length) { toast('入力にチェックを入れてください'); return; }
+    run('adminApprove', [PIN, ids, on], function (r) {
+      toast(r.count + '件を' + (on ? '承認しました' : '未承認に戻しました'));
+      load();
+    });
+  }
+  function checkedIds() { return Object.keys(LISTSEL).filter(function (id) { return LISTSEL[id]; }); }
+  $('apvSel').onclick = function () { approve(checkedIds(), true); };
+  $('unapvSel').onclick = function () { approve(checkedIds(), false); };
+  $('apvAll').onclick = function () {
+    var ids = LISTROWS.filter(function (r) { return !r.approved; }).map(function (r) { return r.id; });
+    if (!ids.length) { toast('表示中に未承認の入力はありません'); return; }
+    if (!confirm('表示中の未承認 ' + ids.length + '件を承認しますか?')) return;
+    approve(ids, true);
   };
 
   function renderPerson() {
@@ -250,23 +313,52 @@
   }
 
   function renderUkeoi() {
-    var list = DATA.progress;
-    if (!list.length) { $('ukeoiTable').innerHTML = '<tr><td class="empty">請負の現場がありません(「現場」シートの種別を「請負」にしてください)</td></tr>'; return; }
+    var fs = $('uStatus').value;
+    var list = DATA.progress.filter(function (s) { return !fs || s.status === fs; });
+    if (!list.length) { $('ukeoiTable').innerHTML = '<tr><td class="empty">該当する請負の現場がありません(「現場」シートの種別を「請負」にしてください)</td></tr>'; return; }
     var max = Math.max.apply(null, list.map(function (s) { return s.processes.length; }));
     var heads = ''; for (var i = 1; i <= max; i++) heads += '<th>' + i + '回目</th>';
-    $('ukeoiTable').innerHTML = '<thead><tr><th>現場</th><th class="n">契約金額</th>' + heads + '<th>進み具合</th></tr></thead><tbody>' +
+    $('ukeoiTable').innerHTML = '<thead><tr><th>現場</th><th>状態</th><th class="n">契約金額</th>' + heads + '<th>進み具合</th></tr></thead><tbody>' +
       list.map(function (s) {
         var n = s.processes.filter(function (p) { return p.done; }).length;
         var cells = s.processes.map(function (p) {
-          var cls = 'proc' + (p.done ? ' done' : '') + (p.inPeriod ? ' now' : '');
+          var cls = 'proc' + (p.done ? ' done' : '') + (p.inPeriod ? ' now' : '') + (p.pending ? ' pend' : '');
+          var state = p.done ? '✓ ' + md(p.done) + ' 完了' : p.pending ? '承認待ち(' + md(p.pending) + ' 完了の入力)' : '未完了';
           return '<td class="' + cls + '"' + (p.done && !p.inPeriod ? ' style="background:#e3f4ea"' : '') + '>' +
             '<div><b>' + esc(p.name) + '</b> <span class="hint">' + (p.pct === null ? '残額' : p.pct + '%') + '</span></div>' +
-            '<div class="a">¥' + yen(p.amount) + '</div><div class="d">' + (p.done ? '✓ ' + md(p.done) + ' 完了' : '未完了') + '</div></td>';
+            '<div class="a">¥' + yen(p.amount) + '</div><div class="d">' + state + '</div></td>';
         }).join('');
         for (var j = s.processes.length; j < max; j++) cells += '<td></td>';
-        return '<tr><td>' + esc(s.name) + (s.active ? '' : ' <span class="hint">(無効)</span>') + '</td><td class="n">' + yen(s.contract) + '</td>' + cells +
+        return '<tr><td>' + esc(s.name) + (s.active ? '' : ' <span class="hint">(無効)</span>') + '</td><td><span class="tag' + (s.status === '施工中' ? ' ok' : '') + '">' + esc(s.status) + '</span></td><td class="n">' + yen(s.contract) + '</td>' + cells +
           '<td>' + n + ' / ' + s.processes.length + '</td></tr>';
       }).join('') + '</tbody>';
+  }
+  $('uStatus').addEventListener('change', renderUkeoi);
+
+  /* ---------- 協力会社別 ---------- */
+  function renderCompany() {
+    var map = {}, order = [];
+    DATA.records.forEach(function (r) {
+      var c = r.company || '自社';
+      if (!map[c]) { map[c] = { name: c, count: 0, people: {}, ok: 0, wait: 0, waitN: 0 }; order.push(c); }
+      var m = map[c];
+      m.count++;
+      m.people[r.worker] = (m.people[r.worker] || 0) + 1;
+      if (r.approved) m.ok += r.total; else { m.wait += r.total; m.waitN++; }
+    });
+    order.sort(function (a, b) { return a === '自社' ? 1 : b === '自社' ? -1 : a < b ? -1 : 1; });
+    if (!order.length) { $('companyTable').innerHTML = '<tr><td class="empty">この締めの入力はありません</td></tr>'; return; }
+    var need = DATA.needApproval, t = { count: 0, ok: 0, wait: 0, waitN: 0 };
+    $('companyTable').innerHTML = '<thead><tr><th>会社</th><th class="n">延べ人数</th><th>内訳</th><th class="n">' + (need ? '支払予定額(承認済み)' : '金額') + '</th>' +
+      (need ? '<th class="n">未承認の金額</th><th>未承認</th>' : '') + '</tr></thead><tbody>' +
+      order.map(function (c) {
+        var m = map[c];
+        t.count += m.count; t.ok += m.ok; t.wait += m.wait; t.waitN += m.waitN;
+        var detail = Object.keys(m.people).map(function (n) { return esc(n) + ' ' + m.people[n] + '人'; }).join(' / ');
+        return '<tr><td><b>' + esc(c) + '</b></td><td class="n">' + m.count + '人</td><td class="wrap hint">' + detail + '</td><td class="n"><b>¥' + yen(m.ok) + '</b></td>' +
+          (need ? '<td class="n">' + (m.wait ? '¥' + yen(m.wait) : '—') + '</td><td>' + (m.waitN ? '<span class="tag wait">' + m.waitN + '件</span>' : '—') + '</td>' : '') + '</tr>';
+      }).join('') +
+      '<tr class="foot"><td>合計</td><td class="n">' + t.count + '人</td><td></td><td class="n">¥' + yen(t.ok) + '</td>' + (need ? '<td class="n">¥' + yen(t.wait) + '</td><td>' + t.waitN + '件</td>' : '') + '</tr></tbody>';
   }
 
   /* ---------- 支払い通知用テキスト ---------- */
@@ -288,8 +380,8 @@
   }
   // 現場ごと → 作業内容ごとに日付を集めて「現場名　作業内容(日付)」の行を作る
   function payGroups() {
-    var w = $('pWorker').value, t = $('pType').value;
-    var recs = DATA.records.filter(function (r) { return (!w || r.worker === w) && (!t || r.type === t); })
+    var w = $('pWorker').value, t = $('pType').value, c = $('pCompany').value, inc = !DATA.needApproval || $('pInc').checked;
+    var recs = DATA.records.filter(function (r) { return (!w || r.worker === w) && (!t || r.type === t) && (!c || r.company === c) && (inc || r.approved); })
       .slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
     var sites = [], map = {};
     recs.forEach(function (r) {
@@ -307,7 +399,8 @@
   function renderPay() {
     if (!DATA) return;
     var pd = PAYDATES[DATA.closing];
-    $('pPayDate').textContent = (pd ? '支払予定日 ' + pd.replace(/-/g, '/') + ' / ' : '') + '対象期間 ' + md(DATA.range.start) + '〜' + md(DATA.range.end);
+    var skipped = DATA.needApproval && !$('pInc').checked ? DATA.records.filter(function (r) { return !r.approved; }).length : 0;
+    $('pPayDate').textContent = (pd ? '支払予定日 ' + pd.replace(/-/g, '/') + ' / ' : '') + '対象期間 ' + md(DATA.range.start) + '〜' + md(DATA.range.end) + (skipped ? ' / 未承認 ' + skipped + '件は含めていません' : '');
     var groups = payGroups();
     if (!groups.length) { $('payTable').innerHTML = '<tr><td class="empty">この条件の入力はありません</td></tr>'; return; }
     $('payTable').innerHTML = '<thead><tr><th></th><th>現場</th><th>コピーされる文字</th><th>作業した人</th><th></th></tr></thead><tbody>' +
@@ -319,7 +412,7 @@
       }).join('') + '</tbody>';
     $('payTable').__groups = groups;
   }
-  ['pWorker', 'pType'].forEach(function (id) { $(id).addEventListener('change', renderPay); });
+  ['pWorker', 'pType', 'pCompany', 'pInc'].forEach(function (id) { $(id).addEventListener('change', renderPay); });
   $('payTable').addEventListener('change', function (e) {
     var c = e.target.closest('input[type=checkbox]'); if (!c) return;
     var g = $('payTable').__groups[Number(c.getAttribute('data-i'))];

@@ -182,9 +182,13 @@
 
   function renderSites() {
     var cur = $('site').value;
-    var list = D.sites.filter(function (s) { return !s.type || s.type === st.type || s.type === '両方'; });
-    var others = D.sites.filter(function (s) { return list.indexOf(s) < 0; });
-    var h = '<option value="">選んでください</option>' + list.map(function (s) { return '<option>' + esc(s.name) + '</option>'; }).join('');
+    var match = D.sites.filter(function (s) { return !s.type || s.type === st.type || s.type === '両方'; });
+    var list = match.filter(function (s) { return s.status !== '施工前'; });
+    var pre = match.filter(function (s) { return s.status === '施工前'; });
+    var others = D.sites.filter(function (s) { return match.indexOf(s) < 0; });
+    var opt = function (s) { return '<option>' + esc(s.name) + '</option>'; };
+    var h = '<option value="">選んでください</option>' + list.map(opt).join('');
+    if (pre.length) h += '<optgroup label="施工前の現場">' + pre.map(opt).join('') + '</optgroup>';
     if (others.length) h += '<optgroup label="' + (st.type === '常用' ? '請負' : '常用') + 'の現場">' + others.map(function (s) { return '<option>' + esc(s.name) + '</option>'; }).join('') + '</optgroup>';
     h += '<option value="' + OTHER + '">リストにない現場…</option>';
     $('site').innerHTML = h;
