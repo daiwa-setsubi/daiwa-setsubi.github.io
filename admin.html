@@ -50,6 +50,12 @@
   .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:4px; }
   .hide { display:none !important; }
   .empty { padding:30px; text-align:center; color:var(--muted); }
+  .sbtn { padding:8px 12px; font-size:13px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  .btn.sm { padding:8px 14px; font-size:13px; }
+  .paytext { margin:0; font-family:inherit; font-size:14px; white-space:pre; line-height:1.7; }
+  #payTable td { vertical-align:top; }
+  #payTable input[type=checkbox] { width:18px; height:18px; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#1d2430; color:#fff; padding:10px 18px; border-radius:8px; font-size:14px; display:none; z-index:20; }
 </style>
 </head>
 <body>
@@ -76,6 +82,7 @@
       <button data-t="list" class="on">明細</button>
       <button data-t="person">人別集計</button>
       <button data-t="ukeoi">請負の進み具合</button>
+      <button data-t="pay">支払い通知</button>
       <button data-t="excel">Excel出力</button>
     </div>
 
@@ -98,6 +105,22 @@
       <div class="panel"><table id="ukeoiTable"></table></div>
     </section>
 
+    <section id="t-pay" class="hide">
+      <div class="filters">
+        <select id="pWorker"><option value="">支払い対象者:全員</option></select>
+        <select id="pType"><option value="">常用・請負</option><option>常用</option><option>請負</option></select>
+        <span class="hint" id="pPayDate" style="align-self:center"></span>
+      </div>
+      <div class="filters">
+        <button class="sbtn" id="pAll">すべて選択</button>
+        <button class="sbtn" id="pNone">選択を解除</button>
+        <button class="btn sm" id="pCopySel">選択した現場をまとめてコピー</button>
+        <button class="sbtn" id="pReload">最新の入力を読み込む</button>
+      </div>
+      <div class="panel"><table id="payTable"></table></div>
+      <p class="hint">「現場名　作業内容(日付)」の形で1行ずつコピーされます。Excelや支払い通知書にそのまま貼り付けられます(1行が1セル)。支払予定日で絞り込むには、上の「締め」を切り替えてください。</p>
+    </section>
+
     <section id="t-excel" class="hide">
       <div class="panel" style="padding:20px">
         <div style="font-weight:700;font-size:16px;margin-bottom:6px">外注発注台帳をExcelで出力</div>
@@ -111,7 +134,7 @@
 
 <script src="api.js"></script>
 <script>
-  var PIN = '', DATA = null;
+  var PIN = '', DATA = null, PAYDATES = {}, PAYSEL = {};
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function yen(n) { return Number(n || 0).toLocaleString('ja-JP'); }
@@ -129,8 +152,9 @@
       PIN = pin; ss('dezura_pin', pin);
       $('loginView').classList.add('hide'); $('appView').classList.remove('hide');
       $('sheetLink').href = r.sheetUrl;
+      PAYDATES = r.payDates || {};
       $('closing').innerHTML = r.closings.map(function (c) {
-        return '<option value="' + c + '">' + c.replace(/-/g, '/') + (c === r.current ? '(今回)' : '') + '</option>';
+        return '<option value="' + c + '">' + c.replace(/-/g, '/') + '締め' + (PAYDATES[c] ? '(支払 ' + md(PAYDATES[c]) + ')' : '') + (c === r.current ? ' 今回' : '') + '</option>';
       }).join('');
       $('closing').value = r.current;
       load();
@@ -154,14 +178,18 @@
       var cur = $('fWorker').value;
       $('fWorker').innerHTML = '<option value="">全員</option>' + names.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
       if (names.indexOf(cur) >= 0) $('fWorker').value = cur;
-      renderKpis(); renderList(); renderPerson(); renderUkeoi();
+      var pcur = $('pWorker').value;
+      $('pWorker').innerHTML = '<option value="">支払い対象者:全員</option>' + names.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
+      if (names.indexOf(pcur) >= 0) $('pWorker').value = pcur;
+      renderKpis(); renderList(); renderPerson(); renderUkeoi(); renderPay();
     });
   }
 
   $('tabs').onclick = function (e) {
     var b = e.target.closest('button'); if (!b) return;
     Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
-    ['list', 'person', 'ukeoi', 'excel'].forEach(function (t) { $('t-' + t).classList.toggle('hide', t !== b.getAttribute('data-t')); });
+    ['list', 'person', 'ukeoi', 'pay', 'excel'].forEach(function (t) { $('t-' + t).classList.toggle('hide', t !== b.getAttribute('data-t')); });
+    if (b.getAttribute('data-t') === 'pay') load();
   };
 
   function renderKpis() {
@@ -241,6 +269,94 @@
       }).join('') + '</tbody>';
   }
 
+  /* ---------- 支払い通知用テキスト ---------- */
+  // 作業内容:請負は工程名、常用は入力された作業内容(空なら「常用」)
+  function payWork(r) {
+    if (r.type === '請負') return r.process || '請負';
+    return String(r.content || '').replace(/\s+/g, ' ').trim() || '常用';
+  }
+  // 日付をまとめる:同じ月は日だけ「11/7,18」、月が変わったら「11/28,12/2」
+  function payDates(list) {
+    var uniq = list.filter(function (d, i) { return list.indexOf(d) === i; }).sort();
+    var prev = '';
+    return uniq.map(function (d) {
+      var p = d.split('-'), ym = p[0] + '-' + p[1];
+      var s = ym === prev ? String(Number(p[2])) : Number(p[1]) + '/' + Number(p[2]);
+      prev = ym;
+      return s;
+    }).join(',');
+  }
+  // 現場ごと → 作業内容ごとに日付を集めて「現場名　作業内容(日付)」の行を作る
+  function payGroups() {
+    var w = $('pWorker').value, t = $('pType').value;
+    var recs = DATA.records.filter(function (r) { return (!w || r.worker === w) && (!t || r.type === t); })
+      .slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    var sites = [], map = {};
+    recs.forEach(function (r) {
+      if (!map[r.site]) { map[r.site] = { site: r.site, works: [], wmap: {}, people: {} }; sites.push(map[r.site]); }
+      var g = map[r.site], k = payWork(r);
+      if (!g.wmap[k]) { g.wmap[k] = { work: k, dates: [] }; g.works.push(g.wmap[k]); }
+      g.wmap[k].dates.push(r.date);
+      g.people[r.worker] = 1;
+    });
+    sites.forEach(function (g) {
+      g.lines = g.works.map(function (x) { return g.site + '\u3000' + x.work + '\uff08' + payDates(x.dates) + '\uff09'; });
+    });
+    return sites;
+  }
+  function renderPay() {
+    if (!DATA) return;
+    var pd = PAYDATES[DATA.closing];
+    $('pPayDate').textContent = (pd ? '支払予定日 ' + pd.replace(/-/g, '/') + ' / ' : '') + '対象期間 ' + md(DATA.range.start) + '〜' + md(DATA.range.end);
+    var groups = payGroups();
+    if (!groups.length) { $('payTable').innerHTML = '<tr><td class="empty">この条件の入力はありません</td></tr>'; return; }
+    $('payTable').innerHTML = '<thead><tr><th></th><th>現場</th><th>コピーされる文字</th><th>作業した人</th><th></th></tr></thead><tbody>' +
+      groups.map(function (g, i) {
+        return '<tr><td><input type="checkbox" data-i="' + i + '"' + (PAYSEL[g.site] ? ' checked' : '') + '></td>' +
+          '<td>' + esc(g.site) + '</td><td><pre class="paytext">' + esc(g.lines.join('\n')) + '</pre></td>' +
+          '<td class="hint">' + esc(Object.keys(g.people).join('、')) + '</td>' +
+          '<td><button class="btn sm" data-copy="' + i + '">コピー</button></td></tr>';
+      }).join('') + '</tbody>';
+    $('payTable').__groups = groups;
+  }
+  ['pWorker', 'pType'].forEach(function (id) { $(id).addEventListener('change', renderPay); });
+  $('payTable').addEventListener('change', function (e) {
+    var c = e.target.closest('input[type=checkbox]'); if (!c) return;
+    var g = $('payTable').__groups[Number(c.getAttribute('data-i'))];
+    PAYSEL[g.site] = c.checked;
+  });
+  $('payTable').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-copy]'); if (!b) return;
+    var g = $('payTable').__groups[Number(b.getAttribute('data-copy'))];
+    copyText(g.lines.join('\n'), g.site + ' をコピーしました');
+  });
+  $('pAll').onclick = function () { ($('payTable').__groups || []).forEach(function (g) { PAYSEL[g.site] = true; }); renderPay(); };
+  $('pNone').onclick = function () { PAYSEL = {}; renderPay(); };
+  $('pReload').onclick = load;
+  $('pCopySel').onclick = function () {
+    var gs = ($('payTable').__groups || []).filter(function (g) { return PAYSEL[g.site]; });
+    if (!gs.length) { toast('コピーする現場にチェックを入れてください'); return; }
+    var lines = []; gs.forEach(function (g) { lines = lines.concat(g.lines); });
+    copyText(lines.join('\n'), gs.length + '現場・' + lines.length + '行をコピーしました');
+  };
+  function copyText(text, msg) {
+    var done = function () { toast(msg); };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+    } else { fallbackCopy(text); done(); }
+  }
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.style.display = 'block';
+    clearTimeout(toast._t); toast._t = setTimeout(function () { t.style.display = 'none'; }, 2200);
+  }
+
   $('exportBtn').onclick = function () {
     var b = this; b.disabled = true; b.textContent = '作成中…(10秒ほど)';
     run('adminExport', [PIN, $('closing').value], function (r) {
@@ -251,5 +367,6 @@
     }, function (e) { b.disabled = false; b.textContent = 'Excelを作る'; showErr(e); });
   };
 </script>
+<div class="toast" id="toast"></div>
 </body>
 </html>
