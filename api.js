@@ -1,5 +1,5 @@
 /*
- * 出面管理:データ送受信の設定
+ * 現場管理:データ送受信の設定
  * API_URL には Apps Script の「ウェブアプリ」のURL(…/exec)を入れます。
  */
 var API_URL = 'https://script.google.com/macros/s/AKfycbxpyI50m6FUh3huKc95TOaePjX015njadpTMdf4qAmDj3jsqVgYDSz1B_jVqSh4B5-qow/exec';
