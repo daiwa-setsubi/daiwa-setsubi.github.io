@@ -86,6 +86,7 @@
       <button data-t="list" class="on">明細</button>
       <button data-t="person">人別集計</button>
       <button data-t="ukeoi">請負の進み具合</button>
+      <button data-t="site">案件別</button>
       <button data-t="company">協力会社別</button>
       <button data-t="pay">支払い通知</button>
       <button data-t="excel">Excel出力</button>
@@ -118,6 +119,11 @@
       </div>
       <div class="legend"><span><i style="background:#e3f4ea"></i>完了済み</span><span><i style="background:#fff4e6"></i>この締めの期間に完了(今回の支払い)</span><span class="apvOnly"><i style="background:#fdf0d5;border:1px dashed #e8780c"></i>完了の入力あり・承認待ち</span></div>
       <div class="panel"><table id="ukeoiTable"></table></div>
+    </section>
+
+    <section id="t-site" class="hide">
+      <div class="panel"><table id="siteTable"></table></div>
+      <p class="hint">選んでいる締めの期間の集計です。「日々の金額」は入力された日当と追加手当、「請負の支払い」は期間内に完了した工程の支払額です(どちらも税抜)。<span class="apvOnly">金額は承認済みの分だけです。</span></p>
     </section>
 
     <section id="t-company" class="hide">
@@ -210,14 +216,14 @@
       $('pCompany').innerHTML = '<option value="">会社:すべて</option>' + comps.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('');
       if (comps.indexOf(ccur) >= 0) $('pCompany').value = ccur;
       LISTSEL = {};
-      renderKpis(); renderList(); renderPerson(); renderUkeoi(); renderCompany(); renderPay();
+      renderKpis(); renderList(); renderPerson(); renderUkeoi(); renderSite(); renderCompany(); renderPay();
     });
   }
 
   $('tabs').onclick = function (e) {
     var b = e.target.closest('button'); if (!b) return;
     Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
-    ['list', 'person', 'ukeoi', 'company', 'pay', 'excel'].forEach(function (t) { $('t-' + t).classList.toggle('hide', t !== b.getAttribute('data-t')); });
+    ['list', 'person', 'ukeoi', 'site', 'company', 'pay', 'excel'].forEach(function (t) { $('t-' + t).classList.toggle('hide', t !== b.getAttribute('data-t')); });
     if (b.getAttribute('data-t') === 'pay') load();
   };
 
@@ -334,6 +340,38 @@
       }).join('') + '</tbody>';
   }
   $('uStatus').addEventListener('change', renderUkeoi);
+
+  /* ---------- 案件別 ---------- */
+  function renderSite() {
+    var map = {}, order = [], need = DATA.needApproval;
+    function row(name) {
+      if (!map[name]) { map[name] = { count: 0, people: {}, daily: 0, ukeoi: 0, wait: 0, waitN: 0 }; order.push(name); }
+      return map[name];
+    }
+    DATA.records.forEach(function (r) {
+      var m = row(r.site);
+      m.count++;
+      m.people[r.worker] = (m.people[r.worker] || 0) + 1;
+      if (r.approved) m.daily += r.total; else { m.wait += r.total; m.waitN++; }
+    });
+    DATA.progress.forEach(function (s) {
+      s.processes.forEach(function (p) { if (p.inPeriod) row(s.name).ukeoi += p.amount; });
+    });
+    if (!order.length) { $('siteTable').innerHTML = '<tr><td class="empty">この締めの入力はありません</td></tr>'; return; }
+    order.sort(function (a, b) { return (map[b].daily + map[b].ukeoi) - (map[a].daily + map[a].ukeoi) || map[b].count - map[a].count; });
+    var t = { count: 0, daily: 0, ukeoi: 0, wait: 0, waitN: 0 };
+    $('siteTable').innerHTML = '<thead><tr><th>案件</th><th class="n">延べ人数</th><th>内訳</th><th class="n">日々の金額</th><th class="n">請負の支払い</th><th class="n">合計</th>' +
+      (need ? '<th class="n">未承認の金額</th><th>未承認</th>' : '') + '</tr></thead><tbody>' +
+      order.map(function (n) {
+        var m = map[n];
+        Object.keys(t).forEach(function (k) { t[k] += m[k]; });
+        var detail = Object.keys(m.people).map(function (w) { return esc(w) + ' ' + m.people[w]; }).join(' / ');
+        return '<tr><td><b>' + esc(n) + '</b></td><td class="n">' + m.count + '人</td><td class="wrap hint">' + detail + '</td><td class="n">¥' + yen(m.daily) + '</td><td class="n">¥' + yen(m.ukeoi) + '</td><td class="n"><b>¥' + yen(m.daily + m.ukeoi) + '</b></td>' +
+          (need ? '<td class="n">' + (m.wait ? '¥' + yen(m.wait) : '—') + '</td><td>' + (m.waitN ? '<span class="tag wait">' + m.waitN + '件</span>' : '—') + '</td>' : '') + '</tr>';
+      }).join('') +
+      '<tr class="foot"><td>合計</td><td class="n">' + t.count + '人</td><td></td><td class="n">¥' + yen(t.daily) + '</td><td class="n">¥' + yen(t.ukeoi) + '</td><td class="n">¥' + yen(t.daily + t.ukeoi) + '</td>' +
+      (need ? '<td class="n">¥' + yen(t.wait) + '</td><td>' + t.waitN + '件</td>' : '') + '</tr></tbody>';
+  }
 
   /* ---------- 協力会社別 ---------- */
   function renderCompany() {

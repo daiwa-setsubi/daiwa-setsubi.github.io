@@ -234,8 +234,12 @@
     var done = (D.done && D.done[siteName()]) || {};
     var site = D.sites.filter(function (x) { return x.name === siteName(); })[0];
     var stages = (site && site.stages && site.stages.length) ? site.stages : D.defaultStages;
-    // 常用は標準の工程+その他。完了の管理は請負だけ
-    if (st.type === '常用') { stages = D.defaultStages.concat('その他'); done = null; }
+    // 常用は標準の工程+その他(先行外配①②のような枝番はまとめる)。完了の管理は請負だけ
+    if (st.type === '常用') {
+      stages = D.defaultStages.map(function (x) { return x.replace(/[①②③④]$/, ''); })
+        .filter(function (x, i, a) { return a.indexOf(x) === i; }).concat('その他');
+      done = null;
+    }
     if (stages.indexOf(st.process) < 0) st.process = '';
     $('procs').innerHTML = stages.map(function (p) {
       return '<button type="button" class="proc' + (st.process === p ? ' on' : '') + '" data-p="' + esc(p) + '">' + esc(p) +
