@@ -156,8 +156,8 @@
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
   function showErr(e) { var el = $('err'); el.textContent = (e && e.message) ? e.message : String(e); el.style.display = 'block'; window.scrollTo(0, 0); }
   function clearErr() { $('err').style.display = 'none'; }
-  // 「あなたの名前」は社員、「行った人」は下請け。どちらか分からない人は両方に出す
-  function staff() { return D.workers.filter(function (w) { return w.kind !== 'sub'; }); }
+  // 「あなたの名前」は自社(大和設備)の人だけ。「行った人」はそれ以外(所属会社が空欄の人も含む)
+  function staff() { return D.workers.filter(function (w) { return w.kind === 'staff'; }); }
   function subs() { return D.workers.filter(function (w) { return w.kind !== 'staff'; }); }
   function baseOf(name) { var w = D.workers.filter(function (x) { return x.name === name; })[0]; return w ? w.base : 0; }
 
