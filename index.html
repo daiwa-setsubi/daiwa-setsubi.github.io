@@ -111,6 +111,10 @@
     <div class="card">
       <label class="t">行った人<span class="req">必須</span></label>
       <div class="chips" id="chips"></div>
+      <div class="row">
+        <input type="text" id="freeName" maxlength="60" placeholder="リストにない人の名前" autocomplete="off">
+        <button type="button" class="btn sub" id="freeAdd" style="flex:0 0 auto;padding:9px 16px;font-size:15px">追加</button>
+      </div>
       <div id="wlist"></div>
     </div>
 
@@ -252,12 +256,16 @@
     var i = st.sel.indexOf(name);
     if (on && i < 0) { st.sel.push(name); st.amounts[name] = { base: st.type === '常用' ? baseOf(name) : 0, extra: 0, reason: '' }; }
     if (!on && i >= 0) { st.sel.splice(i, 1); delete st.amounts[name]; }
-    st.sel.sort(function (a, b) { return D.workers.findIndex(function (w) { return w.name === a; }) - D.workers.findIndex(function (w) { return w.name === b; }); });
+    // リスト順。自由入力の人は最後
+    var pos = function (n) { var i = D.workers.findIndex(function (w) { return w.name === n; }); return i < 0 ? 1e6 : i; };
+    st.sel.sort(function (a, b) { return pos(a) - pos(b); });
   }
 
   function renderChips() {
-    $('chips').innerHTML = subs().map(function (w) {
-      return '<button type="button" class="chip' + (st.sel.indexOf(w.name) >= 0 ? ' on' : '') + '" data-n="' + esc(w.name) + '">' + esc(w.name) + '</button>';
+    var names = subs().map(function (w) { return w.name; });
+    names = names.concat(st.sel.filter(function (n) { return names.indexOf(n) < 0; }));
+    $('chips').innerHTML = names.map(function (n) {
+      return '<button type="button" class="chip' + (st.sel.indexOf(n) >= 0 ? ' on' : '') + '" data-n="' + esc(n) + '">' + esc(n) + '</button>';
     }).join('');
   }
   $('chips').onclick = function (e) {
@@ -265,6 +273,20 @@
     var n = b.getAttribute('data-n');
     toggleWorker(n, st.sel.indexOf(n) < 0);
     renderChips(); renderWorkers();
+  };
+
+  // 自由入力:「、」で区切れば複数人をまとめて追加できる
+  function addFree() {
+    var names = $('freeName').value.split(/[、,，]/).map(function (n) { return n.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+    $('freeName').value = '';
+    if (!names.length) return;
+    names.forEach(function (n) { toggleWorker(n, true); });
+    renderChips(); renderWorkers();
+  }
+  $('freeAdd').onclick = addFree;
+  $('freeName').onkeydown = function (e) {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return; // 漢字変換の確定では追加しない
+    e.preventDefault(); addFree();
   };
 
   function renderWorkers() {
@@ -323,6 +345,7 @@
 
   $('toConfirm').onclick = function () {
     clearErr();
+    addFree(); // 「追加」の押し忘れも拾う
     var p; try { p = collect(); } catch (e) { showErr(e); return; }
     var h = kv('作業日', p.date.replace(/-/g, '/')) + kv('種別', p.type) + kv('現場', p.site);
     h += kv('工程', esc(p.process) + (p.complete ? ' <b style="color:#e8780c">→ 完了</b>' : ''), true);
