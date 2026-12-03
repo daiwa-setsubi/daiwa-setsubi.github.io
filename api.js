@@ -2,7 +2,7 @@
  * 現場管理:データ送受信の設定
  * API_URL には Apps Script の「ウェブアプリ」のURL(…/exec)を入れます。
  */
-var API_URL = 'https://script.google.com/macros/s/AKfycbxpyI50m6FUh3huKc95TOaePjX015njadpTMdf4qAmDj3jsqVgYDSz1B_jVqSh4B5-qow/exec';
+var API_URL = 'https://script.google.com/macros/s/AKfycbxNHbgON5AmSXSIBqa2-lZCptlP9YX3-qWzft1b6UTSPFzOyrceCNdLauP3Dss36hD8/exec';
 
 /*
  * 画面のコードは Apps Script の google.script.run と同じ書き方で動くので、
