@@ -97,10 +97,10 @@
       <input type="text" id="siteOther" class="hide" placeholder="現場名を入力" style="margin-top:8px">
     </div>
 
-    <div class="card hide" id="ukeoiCard">
+    <div class="card" id="procCard">
       <label class="t">工程<span class="req">必須</span></label>
       <div class="procs" id="procs"></div>
-      <label class="check"><input type="checkbox" id="complete"> この工程が完了した</label>
+      <label class="check hide" id="completeRow"><input type="checkbox" id="complete"> この工程が完了した</label>
     </div>
 
     <div class="card">
@@ -156,6 +156,9 @@
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
   function showErr(e) { var el = $('err'); el.textContent = (e && e.message) ? e.message : String(e); el.style.display = 'block'; window.scrollTo(0, 0); }
   function clearErr() { $('err').style.display = 'none'; }
+  // 「あなたの名前」は社員、「行った人」は下請け。どちらか分からない人は両方に出す
+  function staff() { return D.workers.filter(function (w) { return w.kind !== 'sub'; }); }
+  function subs() { return D.workers.filter(function (w) { return w.kind !== 'staff'; }); }
   function baseOf(name) { var w = D.workers.filter(function (x) { return x.name === name; })[0]; return w ? w.base : 0; }
 
   // 合言葉:正しかったものだけこの端末に覚えておく
@@ -188,26 +191,25 @@
     $('formView').classList.remove('hide');
     $('bar').classList.remove('hide');
     $('date').value = D.today;
-    $('me').innerHTML = '<option value="">選んでください</option>' + D.workers.map(function (w) { return '<option>' + esc(w.name) + '</option>'; }).join('');
+    $('me').innerHTML = '<option value="">選んでください</option>' + staff().map(function (w) { return '<option>' + esc(w.name) + '</option>'; }).join('');
     var saved = store('dezura_me');
-    if (saved && D.workers.some(function (w) { return w.name === saved; })) { $('me').value = saved; toggleWorker(saved, true); loadRecent(); }
+    if (saved && staff().some(function (w) { return w.name === saved; })) { $('me').value = saved; loadRecent(); }
     renderSites(); renderChips(); renderProcs(); renderWorkers();
   }
 
   $('me').onchange = function () {
     var v = this.value; if (!v) return;
     store('dezura_me', v);
-    if (st.sel.length === 0) toggleWorker(v, true);
-    renderChips(); renderWorkers(); loadRecent();
+    loadRecent();
   };
 
   $('typeSeg').onclick = function (e) {
     var b = e.target.closest('button'); if (!b) return;
     st.type = b.getAttribute('data-v');
     Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
-    $('ukeoiCard').classList.toggle('hide', st.type !== '請負');
+    $('completeRow').classList.toggle('hide', st.type !== '請負');
     st.sel.forEach(function (n) { st.amounts[n].base = st.type === '常用' ? baseOf(n) : 0; });
-    renderSites(); renderWorkers();
+    renderSites(); renderProcs(); renderWorkers();
   };
 
   function renderSites() {
@@ -232,10 +234,12 @@
     var done = (D.done && D.done[siteName()]) || {};
     var site = D.sites.filter(function (x) { return x.name === siteName(); })[0];
     var stages = (site && site.stages && site.stages.length) ? site.stages : D.defaultStages;
+    // 常用は標準の工程+その他。完了の管理は請負だけ
+    if (st.type === '常用') { stages = D.defaultStages.concat('その他'); done = null; }
     if (stages.indexOf(st.process) < 0) st.process = '';
     $('procs').innerHTML = stages.map(function (p) {
       return '<button type="button" class="proc' + (st.process === p ? ' on' : '') + '" data-p="' + esc(p) + '">' + esc(p) +
-        (done[p] ? '<small>✓ ' + md(done[p]) + ' 完了済み</small>' : '<small style="color:#6b7685">未完了</small>') + '</button>';
+        (!done ? '' : done[p] ? '<small>✓ ' + md(done[p]) + ' 完了済み</small>' : '<small style="color:#6b7685">未完了</small>') + '</button>';
     }).join('');
   }
   $('procs').onclick = function (e) { var b = e.target.closest('.proc'); if (!b) return; st.process = b.getAttribute('data-p'); renderProcs(); };
@@ -248,7 +252,7 @@
   }
 
   function renderChips() {
-    $('chips').innerHTML = D.workers.map(function (w) {
+    $('chips').innerHTML = subs().map(function (w) {
       return '<button type="button" class="chip' + (st.sel.indexOf(w.name) >= 0 ? ' on' : '') + '" data-n="' + esc(w.name) + '">' + esc(w.name) + '</button>';
     }).join('');
   }
@@ -299,14 +303,14 @@
   function collect() {
     var p = {
       inputBy: $('me').value, date: $('date').value, type: st.type, site: siteName(),
-      content: $('content').value.trim(), process: st.type === '請負' ? st.process : '',
+      content: $('content').value.trim(), process: st.process,
       complete: st.type === '請負' && $('complete').checked,
       workers: st.sel.map(function (n) { var a = st.amounts[n]; return { name: n, base: a.base, extra: a.extra, reason: a.extra ? a.reason : '' }; })
     };
     if (!p.inputBy) throw new Error('あなたの名前を選んでください');
     if (!p.date) throw new Error('作業日を入れてください');
     if (!p.site) throw new Error('現場を選んでください');
-    if (p.type === '請負' && !p.process) throw new Error('工程を選んでください');
+    if (!p.process) throw new Error('工程を選んでください');
     if (!p.workers.length) throw new Error('行った人を選んでください');
     var noReason = p.workers.filter(function (w) { return w.extra && !String(w.reason).trim(); });
     if (noReason.length) throw new Error(noReason[0].name + ' さんの追加の理由を入れてください');
@@ -317,7 +321,7 @@
     clearErr();
     var p; try { p = collect(); } catch (e) { showErr(e); return; }
     var h = kv('作業日', p.date.replace(/-/g, '/')) + kv('種別', p.type) + kv('現場', p.site);
-    if (p.type === '請負') h += kv('工程', p.process + (p.complete ? ' <b style="color:#e8780c">→ 完了</b>' : ''), true);
+    h += kv('工程', esc(p.process) + (p.complete ? ' <b style="color:#e8780c">→ 完了</b>' : ''), true);
     if (p.content) h += kv('作業内容', p.content);
     p.workers.forEach(function (w) {
       h += kv(w.name, yen(w.base) + (w.extra ? ' + ' + yen(w.extra) + '<br><span style="font-size:12px;color:#6b7685">' + esc(w.reason) + '</span>' : ''), true);

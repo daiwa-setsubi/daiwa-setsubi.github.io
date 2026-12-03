@@ -362,10 +362,11 @@
   }
 
   /* ---------- 支払い通知用テキスト ---------- */
-  // 作業内容:請負は工程名、常用は入力された作業内容(空なら「常用」)
+  // 作業内容:工程名。常用で工程が「その他」か未選択なら、入力された作業内容
   function payWork(r) {
     if (r.type === '請負') return r.process || '請負';
-    return String(r.content || '').replace(/\s+/g, ' ').trim() || '常用';
+    if (r.process && r.process !== 'その他') return r.process;
+    return String(r.content || '').replace(/\s+/g, ' ').trim() || r.process || '常用';
   }
   // 日付をまとめる:同じ月は日だけ「11/7,18」、月が変わったら「11/28,12/2」
   function payDates(list) {
