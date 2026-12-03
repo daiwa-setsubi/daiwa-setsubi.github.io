@@ -163,6 +163,13 @@
   // 「あなたの名前」は自社(大和設備)の人だけ。「行った人」はそれ以外(所属会社が空欄の人も含む)
   function staff() { return D.workers.filter(function (w) { return w.kind === 'staff'; }); }
   function subs() { return D.workers.filter(function (w) { return w.kind !== 'staff'; }); }
+  // 免税の人だけ、税抜の金額から支払額を出す
+  function exemptText(n) {
+    var w = D.workers.filter(function (x) { return x.name === n; })[0], a = st.amounts[n], v = a.base + a.extra;
+    if (!w || !w.exempt || !v) return '';
+    var tax = Math.round(v * D.exemptTax);
+    return '免税の支払額 ' + yen(v + tax) + '(消費税 ' + yen(tax) + ')';
+  }
   function baseOf(name) { var w = D.workers.filter(function (x) { return x.name === name; })[0]; return w ? w.base : 0; }
 
   // 合言葉:正しかったものだけこの端末に覚えておく
@@ -294,6 +301,7 @@
       var a = st.amounts[n];
       return '<div class="w" data-n="' + esc(n) + '">' +
         '<div class="nm"><span>' + esc(n) + '</span><span class="wt">' + yen(a.base + a.extra) + '</span></div>' +
+        '<div class="ex" style="font-size:13px;color:#1d7a46;text-align:right">' + exemptText(n) + '</div>' +
         '<div class="row"><span>' + (st.type === '常用' ? '基本' : '金額') + '</span><input type="number" inputmode="numeric" data-k="base" value="' + a.base + '"></div>' +
         '<div class="row"><span>追加</span><input type="number" inputmode="numeric" data-k="extra" value="' + (a.extra || '') + '" placeholder="0"></div>' +
         '<div class="plus"><button type="button" data-add="1000">+1,000</button><button type="button" data-add="3000">+3,000</button><button type="button" data-add="5000">+5,000</button><button type="button" class="clr" data-add="0">クリア</button></div>' +
@@ -310,6 +318,7 @@
     st.amounts[n][k] = k === 'reason' ? e.target.value : (Number(e.target.value) || 0);
     if (k === 'extra') box.querySelector('[data-reason]').classList.toggle('hide', !st.amounts[n].extra);
     box.querySelector('.wt').textContent = yen(st.amounts[n].base + st.amounts[n].extra);
+    box.querySelector('.ex').textContent = exemptText(n);
     updateTotal();
   });
   $('wlist').addEventListener('click', function (e) {
@@ -351,7 +360,8 @@
     h += kv('工程', esc(p.process) + (p.complete ? ' <b style="color:#e8780c">→ 完了</b>' : ''), true);
     if (p.content) h += kv('作業内容', p.content);
     p.workers.forEach(function (w) {
-      h += kv(w.name, yen(w.base) + (w.extra ? ' + ' + yen(w.extra) + '<br><span style="font-size:12px;color:#6b7685">' + esc(w.reason) + '</span>' : ''), true);
+      var ex = exemptText(w.name);
+      h += kv(w.name, yen(w.base) + (w.extra ? ' + ' + yen(w.extra) + '<br><span style="font-size:12px;color:#6b7685">' + esc(w.reason) + '</span>' : '') + (ex ? '<br><span style="font-size:12px;color:#1d7a46">' + ex + '</span>' : ''), true);
     });
     h += kv('合計', '<b>' + $('total').textContent + '</b>', true);
     $('confirmBody').innerHTML = h;

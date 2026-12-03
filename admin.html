@@ -111,6 +111,7 @@
 
     <section id="t-person" class="hide">
       <div class="panel"><table id="personTable"></table></div>
+      <p class="hint">「免税の支払額」は、「作業者」シートの「免税」に○がある人と同じ会社の人だけに出ます。合計(税抜)に、消費税の一部(割合は「設定」シートの「免税の消費税支払率」)を足した金額です。</p>
     </section>
 
     <section id="t-ukeoi" class="hide">
@@ -265,7 +266,7 @@
           '<td>' + md(r.date) + '</td><td><span class="tag' + (r.type === '請負' ? ' k' : '') + '">' + esc(r.type) + '</span></td><td>' + esc(r.site) + '</td><td>' + esc(r.worker) + '</td>' +
           '<td class="wrap">' + esc(r.content) + '</td><td>' + (r.process ? esc(r.process) + (r.done ? ' <span class="tag ok">完了</span>' : '') : '') + '</td>' +
           '<td class="n">' + yen(r.base) + '</td><td class="n">' + (r.extra ? '<span class="plus">+' + yen(r.extra) + '</span>' : '') + '</td><td class="wrap">' + esc(r.reason) + '</td>' +
-          '<td class="n"><b>' + yen(r.total) + '</b></td><td class="hint">' + esc(r.inputBy) + '</td>' +
+          '<td class="n"><b>' + yen(r.total) + '</b>' + (r.exemptPay ? '<div class="hint">免税 ' + yen(r.exemptPay) + '</div>' : '') + '</td><td class="hint">' + esc(r.inputBy) + '</td>' +
           (need ? '<td>' + (r.approved ? '<span class="tag ok">承認済み</span>' : '<button class="apvbtn" data-id="' + esc(r.id) + '">承認</button>') + '</td>' : '') +
           '<td><button class="del" data-id="' + esc(r.id) + '">取消</button></td></tr>';
       }).join('') +
@@ -309,13 +310,13 @@
   function renderPerson() {
     var s = DATA.summary;
     if (!s.length) { $('personTable').innerHTML = '<tr><td class="empty">データがありません</td></tr>'; return; }
-    var t = { days: 0, base: 0, extra: 0, ukeoi: 0, total: 0 };
-    $('personTable').innerHTML = '<thead><tr><th>作業者</th><th class="n">常用 日数</th><th class="n">常用 基本</th><th class="n">追加手当</th><th class="n">請負(日々の金額)</th><th class="n">合計</th></tr></thead><tbody>' +
+    var t = { days: 0, base: 0, extra: 0, ukeoi: 0, total: 0, exemptPay: 0 };
+    $('personTable').innerHTML = '<thead><tr><th>作業者</th><th class="n">常用 日数</th><th class="n">常用 基本</th><th class="n">追加手当</th><th class="n">請負(日々の金額)</th><th class="n">合計</th><th class="n">免税の支払額</th></tr></thead><tbody>' +
       s.map(function (p) {
         Object.keys(t).forEach(function (k) { t[k] += p[k]; });
-        return '<tr><td>' + esc(p.name) + '</td><td class="n">' + p.days + '</td><td class="n">' + yen(p.base) + '</td><td class="n">' + (p.extra ? '<span class="plus">+' + yen(p.extra) + '</span>' : '0') + '</td><td class="n">' + yen(p.ukeoi) + '</td><td class="n"><b>' + yen(p.total) + '</b></td></tr>';
+        return '<tr><td>' + esc(p.name) + '</td><td class="n">' + p.days + '</td><td class="n">' + yen(p.base) + '</td><td class="n">' + (p.extra ? '<span class="plus">+' + yen(p.extra) + '</span>' : '0') + '</td><td class="n">' + yen(p.ukeoi) + '</td><td class="n"><b>' + yen(p.total) + '</b></td><td class="n">' + (p.exemptPay ? yen(p.exemptPay) : '—') + '</td></tr>';
       }).join('') +
-      '<tr class="foot"><td>合計</td><td class="n">' + t.days + '</td><td class="n">' + yen(t.base) + '</td><td class="n">' + yen(t.extra) + '</td><td class="n">' + yen(t.ukeoi) + '</td><td class="n">' + yen(t.total) + '</td></tr></tbody>';
+      '<tr class="foot"><td>合計</td><td class="n">' + t.days + '</td><td class="n">' + yen(t.base) + '</td><td class="n">' + yen(t.extra) + '</td><td class="n">' + yen(t.ukeoi) + '</td><td class="n">' + yen(t.total) + '</td><td class="n">' + (t.exemptPay ? yen(t.exemptPay) : '—') + '</td></tr></tbody>';
   }
 
   function renderUkeoi() {
@@ -332,7 +333,7 @@
           var state = p.done ? '✓ ' + md(p.done) + ' 完了' : p.pending ? '承認待ち(' + md(p.pending) + ' 完了の入力)' : '未完了';
           return '<td class="' + cls + '"' + (p.done && !p.inPeriod ? ' style="background:#e3f4ea"' : '') + '>' +
             '<div><b>' + esc(p.name) + '</b> <span class="hint">' + (p.pct === null ? '残額' : p.pct + '%') + '</span></div>' +
-            '<div class="a">¥' + yen(p.amount) + '</div><div class="d">' + state + '</div></td>';
+            '<div class="a">¥' + yen(p.amount) + '</div>' + (p.exempt ? '<div class="d">免税 支払額 ¥' + yen(p.amount + Math.round(p.amount * p.tax)) + '</div>' : p.mixed ? '<div class="d">免税と課税の人が混在(消費税10%で計算)</div>' : '') + '<div class="d">' + state + '</div></td>';
         }).join('');
         for (var j = s.processes.length; j < max; j++) cells += '<td></td>';
         return '<tr><td>' + esc(s.name) + (s.active ? '' : ' <span class="hint">(無効)</span>') + '</td><td><span class="tag' + (s.status === '施工中' ? ' ok' : '') + '">' + esc(s.status) + '</span></td><td class="n">' + yen(s.contract) + '</td>' + cells +
@@ -378,25 +379,25 @@
     var map = {}, order = [];
     DATA.records.forEach(function (r) {
       var c = r.company || '自社';
-      if (!map[c]) { map[c] = { name: c, count: 0, people: {}, ok: 0, wait: 0, waitN: 0 }; order.push(c); }
+      if (!map[c]) { map[c] = { name: c, count: 0, people: {}, ok: 0, ex: 0, wait: 0, waitN: 0 }; order.push(c); }
       var m = map[c];
       m.count++;
       m.people[r.worker] = (m.people[r.worker] || 0) + 1;
-      if (r.approved) m.ok += r.total; else { m.wait += r.total; m.waitN++; }
+      if (r.approved) { m.ok += r.total; m.ex += r.exemptPay; } else { m.wait += r.total; m.waitN++; }
     });
     order.sort(function (a, b) { return a === '自社' ? 1 : b === '自社' ? -1 : a < b ? -1 : 1; });
     if (!order.length) { $('companyTable').innerHTML = '<tr><td class="empty">この締めの入力はありません</td></tr>'; return; }
-    var need = DATA.needApproval, t = { count: 0, ok: 0, wait: 0, waitN: 0 };
-    $('companyTable').innerHTML = '<thead><tr><th>会社</th><th class="n">延べ人数</th><th>内訳</th><th class="n">' + (need ? '支払予定額(承認済み)' : '金額') + '</th>' +
+    var need = DATA.needApproval, t = { count: 0, ok: 0, ex: 0, wait: 0, waitN: 0 };
+    $('companyTable').innerHTML = '<thead><tr><th>会社</th><th class="n">延べ人数</th><th>内訳</th><th class="n">' + (need ? '支払予定額(承認済み)' : '金額') + '</th><th class="n">免税の支払額</th>' +
       (need ? '<th class="n">未承認の金額</th><th>未承認</th>' : '') + '</tr></thead><tbody>' +
       order.map(function (c) {
         var m = map[c];
-        t.count += m.count; t.ok += m.ok; t.wait += m.wait; t.waitN += m.waitN;
+        t.count += m.count; t.ok += m.ok; t.ex += m.ex; t.wait += m.wait; t.waitN += m.waitN;
         var detail = Object.keys(m.people).map(function (n) { return esc(n) + ' ' + m.people[n] + '人'; }).join(' / ');
-        return '<tr><td><b>' + esc(c) + '</b></td><td class="n">' + m.count + '人</td><td class="wrap hint">' + detail + '</td><td class="n"><b>¥' + yen(m.ok) + '</b></td>' +
+        return '<tr><td><b>' + esc(c) + '</b></td><td class="n">' + m.count + '人</td><td class="wrap hint">' + detail + '</td><td class="n"><b>¥' + yen(m.ok) + '</b></td><td class="n">' + (m.ex ? '¥' + yen(m.ex) : '—') + '</td>' +
           (need ? '<td class="n">' + (m.wait ? '¥' + yen(m.wait) : '—') + '</td><td>' + (m.waitN ? '<span class="tag wait">' + m.waitN + '件</span>' : '—') + '</td>' : '') + '</tr>';
       }).join('') +
-      '<tr class="foot"><td>合計</td><td class="n">' + t.count + '人</td><td></td><td class="n">¥' + yen(t.ok) + '</td>' + (need ? '<td class="n">¥' + yen(t.wait) + '</td><td>' + t.waitN + '件</td>' : '') + '</tr></tbody>';
+      '<tr class="foot"><td>合計</td><td class="n">' + t.count + '人</td><td></td><td class="n">¥' + yen(t.ok) + '</td><td class="n">' + (t.ex ? '¥' + yen(t.ex) : '—') + '</td>' + (need ? '<td class="n">¥' + yen(t.wait) + '</td><td>' + t.waitN + '件</td>' : '') + '</tr></tbody>';
   }
 
   /* ---------- 支払い通知用テキスト ---------- */
