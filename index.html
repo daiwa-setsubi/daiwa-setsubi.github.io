@@ -55,6 +55,22 @@
   .tag { display:inline-block; font-size:11px; padding:1px 6px; border-radius:4px; background:#e6edf7; color:var(--navy); margin-right:4px; }
   .tag.k { background:#fff0e0; color:#a55200; }
   .loading { text-align:center; color:var(--muted); padding:40px; }
+  .pick { width:100%; text-align:left; font-size:16px; padding:12px 36px 12px 12px; border:1px solid var(--line); border-radius:8px; color:var(--text);
+    background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%236b7685' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center; }
+  .pick.empty { color:var(--muted); }
+  .picker { position:fixed; inset:0; background:#fff; display:none; flex-direction:column; z-index:9; max-width:560px; margin:0 auto; }
+  .picker .ph { display:flex; justify-content:space-between; align-items:center; background:var(--navy); color:#fff; padding:8px 8px 8px 16px; font-size:17px; }
+  .picker .ph button { background:none; border:0; color:#fff; font-size:16px; padding:10px 12px; }
+  .picker .pq { padding:12px; border-bottom:1px solid var(--line); }
+  .picker .rows { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-top:10px; }
+  .picker .rows button { padding:10px 0; font-size:16px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--text); }
+  .picker .rows button.on { background:var(--navy); border-color:var(--navy); color:#fff; font-weight:700; }
+  .picker .rows button:disabled { opacity:.35; }
+  .picker .items { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; }
+  .picker .gh { background:var(--bg); color:var(--muted); font-size:13px; font-weight:700; padding:6px 16px; }
+  .picker .si { display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%; text-align:left; font-size:16px; padding:14px 16px; border:0; border-bottom:1px solid #eef0f3; background:#fff; color:var(--text); }
+  .picker .si.on { background:#e6edf7; font-weight:700; }
+  .picker .none { border:0; border-top:1px solid var(--line); background:#fff; color:var(--navy); font-size:16px; font-weight:700; padding:14px 16px calc(14px + env(safe-area-inset-bottom)); }
   .hide { display:none !important; }
 </style>
 </head>
@@ -93,7 +109,8 @@
 
     <div class="card">
       <label class="t">現場<span class="req">必須</span></label>
-      <select id="site"></select>
+      <input type="hidden" id="site">
+      <button type="button" id="sitePick" class="pick empty">現場を選ぶ</button>
       <input type="text" id="siteOther" class="hide" placeholder="現場名を入力" style="margin-top:8px">
     </div>
 
@@ -135,6 +152,16 @@
 <div class="bar hide" id="bar">
   <div class="sum">合計<b id="total">¥0</b></div>
   <button class="btn" id="toConfirm">確認へ</button>
+</div>
+
+<div class="picker" id="siteModal">
+  <div class="ph"><b>現場を選ぶ</b><button type="button" id="siteClose">閉じる</button></div>
+  <div class="pq">
+    <input type="text" id="siteQ" placeholder="現場名かひらがなで検索" autocomplete="off" enterkeyhint="search">
+    <div class="rows" id="siteRows"></div>
+  </div>
+  <div class="items" id="siteItems"></div>
+  <button type="button" id="siteNone" class="none">リストにない現場を入力する</button>
 </div>
 
 <div class="modal" id="modal">
@@ -223,21 +250,77 @@
     renderSites(); renderProcs(); renderWorkers();
   };
 
-  function renderSites() {
-    var cur = $('site').value;
-    var match = D.sites.filter(function (s) { return !s.type || s.type === st.type || s.type === '両方'; });
-    var list = match.filter(function (s) { return s.status !== '施工前'; });
-    var pre = match.filter(function (s) { return s.status === '施工前'; });
-    var others = D.sites.filter(function (s) { return match.indexOf(s) < 0; });
-    var opt = function (s) { return '<option>' + esc(s.name) + '</option>'; };
-    var h = '<option value="">選んでください</option>' + list.map(opt).join('');
-    if (pre.length) h += '<optgroup label="施工前の現場">' + pre.map(opt).join('') + '</optgroup>';
-    if (others.length) h += '<optgroup label="' + (st.type === '常用' ? '請負' : '常用') + 'の現場">' + others.map(function (s) { return '<option>' + esc(s.name) + '</option>'; }).join('') + '</optgroup>';
-    h += '<option value="' + OTHER + '">リストにない現場…</option>';
-    $('site').innerHTML = h;
-    if (cur) $('site').value = cur;
+  // ===== 現場えらび(あかさたな順+検索) =====
+  var ROWS = [['あ', 'あいうえお'], ['か', 'かきくけこ'], ['さ', 'さしすせそ'], ['た', 'たちつてと'], ['な', 'なにぬねの'],
+    ['は', 'はひふへほ'], ['ま', 'まみむめも'], ['や', 'やゆよ'], ['ら', 'らりるれろ'], ['わ', 'わをん']];
+  var siteRow = '';
+  // 全角と半角、カタカナとひらがな、旧字の違いをそろえて比べる
+  function fold(s) {
+    return String(s || '').normalize('NFKC').toLowerCase().replace(/[\s・]/g, '').replace(/[ヶヵ]/g, function (c) { return c === 'ヶ' ? 'け' : 'か'; })
+      .replace(/[ァ-ヴ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x60); })
+      .replace(/[﨑髙澤櫻濱濵邊邉齋齊斎廣]/g, function (c) { return { '﨑': '崎', '髙': '高', '澤': '沢', '櫻': '桜', '濱': '浜', '濵': '浜', '邊': '辺', '邉': '辺', '齋': '斉', '齊': '斉', '斎': '斉', '廣': '広' }[c]; });
   }
-  $('site').onchange = function () { $('siteOther').classList.toggle('hide', this.value !== OTHER); renderProcs(); };
+  // 「よみ」が空でも、かなで始まる現場名はそのまま使う
+  function yomiOf(s) { return fold(s.yomi) || fold(s.name).replace(/^(\(株\)|\(有\)|株式会社|有限会社)/, ''); }
+  function rowOf(y) {
+    var c = (y.charAt(0) || ' ').normalize('NFD').charAt(0), i = 'ぁぃぅぇぉっゃゅょゎ'.indexOf(c);
+    if (i >= 0) c = 'あいうえおつやゆよわ'.charAt(i);
+    var r = ROWS.filter(function (x) { return x[1].indexOf(c) >= 0; })[0];
+    return r ? r[0] : '他';
+  }
+  function siteList() {
+    var seen = {};
+    return D.sites.filter(function (s) { if (seen[s.name]) return false; seen[s.name] = 1; return true; }).map(function (s) {
+      var y = yomiOf(s);
+      return { s: s, y: y, row: rowOf(y), key: fold(s.name) + '\n' + fold(s.yomi) };
+    }).sort(function (a, b) {
+      return (a.row === '他') - (b.row === '他') || a.y.localeCompare(b.y, 'ja') || a.s.name.localeCompare(b.s.name, 'ja', { numeric: true });
+    });
+  }
+  function renderSites() {
+    var v = $('site').value;
+    $('sitePick').textContent = v === OTHER ? 'リストにない現場' : v || '現場を選ぶ';
+    $('sitePick').classList.toggle('empty', !v);
+  }
+  function renderSiteList() {
+    var q = fold($('siteQ').value), all = siteList(), last = '';
+    $('siteRows').innerHTML = [''].concat(ROWS.map(function (r) { return r[0]; }), '他').map(function (r) {
+      var has = !r || all.some(function (x) { return x.row === r; });
+      return '<button type="button" data-r="' + r + '"' + (has ? '' : ' disabled') + (!q && siteRow === r ? ' class="on"' : '') + '>' + (r || '全部') + '</button>';
+    }).join('');
+    var list = all.filter(function (x) { return q ? x.key.indexOf(q) >= 0 : !siteRow || x.row === siteRow; });
+    $('siteItems').innerHTML = list.map(function (x) {
+      var t = x.s.type, h = x.row !== last ? '<div class="gh">' + (x.row === '他' ? 'その他' : x.row + '行') + '</div>' : '';
+      last = x.row;
+      return h + '<button type="button" class="si' + (x.s.name === $('site').value ? ' on' : '') + '" data-n="' + esc(x.s.name) + '"><span>' + esc(x.s.name) + '</span><span>' +
+        (x.s.status === '施工前' ? '<span class="tag">施工前</span>' : '') +
+        (t && t !== '両方' && t !== st.type ? '<span class="tag k">' + esc(t) + '</span>' : '') + '</span></button>';
+    }).join('') || '<div class="loading">見つかりません</div>';
+  }
+  function setSite(v) {
+    $('site').value = v;
+    $('siteOther').classList.toggle('hide', v !== OTHER);
+    closeSites(); renderSites(); renderProcs();
+  }
+  function closeSites() { $('siteModal').style.display = 'none'; document.body.style.overflow = ''; }
+  $('sitePick').onclick = function () {
+    $('siteQ').value = ''; siteRow = '';
+    renderSiteList();
+    $('siteModal').style.display = 'flex'; document.body.style.overflow = 'hidden';
+    $('siteItems').scrollTop = 0;
+  };
+  $('siteClose').onclick = closeSites;
+  $('siteQ').oninput = function () { siteRow = ''; renderSiteList(); $('siteItems').scrollTop = 0; };
+  $('siteRows').onclick = function (e) {
+    var b = e.target.closest('button'); if (!b || b.disabled) return;
+    siteRow = b.getAttribute('data-r'); $('siteQ').value = '';
+    renderSiteList(); $('siteItems').scrollTop = 0;
+  };
+  $('siteItems').onclick = function (e) { var b = e.target.closest('.si'); if (b) setSite(b.getAttribute('data-n')); };
+  $('siteNone').onclick = function () {
+    if ($('siteQ').value.trim()) $('siteOther').value = $('siteQ').value.trim();
+    setSite(OTHER);
+  };
 
   function siteName() { var v = $('site').value; return v === OTHER ? $('siteOther').value.trim() : v; }
 
