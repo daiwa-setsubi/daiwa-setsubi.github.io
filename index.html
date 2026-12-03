@@ -64,6 +64,13 @@
   <div class="err" id="err"></div>
   <div id="loading" class="loading">読み込み中…</div>
 
+  <div id="gateView" class="card hide">
+    <label class="t" for="code">合言葉</label>
+    <input type="text" id="code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <div class="hint">会社から伝えられた合言葉を入れてください。このスマホでは、次から入力は不要です</div>
+    <button class="btn" id="codeBtn" style="width:100%;margin-top:12px">開く</button>
+  </div>
+
   <div id="formView" class="hide">
     <div class="card">
       <label class="t">あなたの名前<span class="req">必須</span></label>
@@ -121,7 +128,7 @@
   </div>
 </main>
 
-<div class="bar" id="bar">
+<div class="bar hide" id="bar">
   <div class="sum">合計<b id="total">¥0</b></div>
   <button class="btn" id="toConfirm">確認へ</button>
 </div>
@@ -151,12 +158,35 @@
   function clearErr() { $('err').style.display = 'none'; }
   function baseOf(name) { var w = D.workers.filter(function (x) { return x.name === name; })[0]; return w ? w.base : 0; }
 
-  google.script.run.withSuccessHandler(init).withFailureHandler(function (e) { $('loading').textContent = ''; showErr(e); }).getFormData();
+  // 合言葉:正しかったものだけこの端末に覚えておく
+  var CODE = store('genba_code') || '';
+  function showGate() {
+    $('loading').classList.add('hide');
+    $('gateView').classList.remove('hide');
+    $('code').value = CODE;
+  }
+  function openForm() {
+    clearErr();
+    if (!CODE) { showGate(); return; }
+    $('gateView').classList.add('hide');
+    $('loading').classList.remove('hide');
+    google.script.run.withSuccessHandler(function (data) {
+      store('genba_code', CODE);
+      init(data);
+    }).withFailureHandler(function (e) {
+      if (/合言葉/.test(e.message)) { store('genba_code', ''); CODE = ''; }
+      showGate(); showErr(e);
+    }).getFormData(CODE);
+  }
+  $('codeBtn').onclick = function () { CODE = $('code').value.trim(); openForm(); };
+  $('code').onkeydown = function (e) { if (e.key === 'Enter') $('codeBtn').click(); };
+  openForm();
 
   function init(data) {
     D = data;
     $('loading').classList.add('hide');
     $('formView').classList.remove('hide');
+    $('bar').classList.remove('hide');
     $('date').value = D.today;
     $('me').innerHTML = '<option value="">選んでください</option>' + D.workers.map(function (w) { return '<option>' + esc(w.name) + '</option>'; }).join('');
     var saved = store('dezura_me');
@@ -314,7 +344,7 @@
     }).withFailureHandler(function (e) {
       btn.disabled = false; btn.textContent = '送信する';
       $('modal').style.display = 'none'; showErr(e);
-    }).submitReport(p);
+    }).submitReport(CODE, p);
   };
 
   $('again').onclick = function () {
@@ -333,7 +363,7 @@
           ' <b style="float:right">' + yen(r.total) + '</b>' +
           '<div class="s">' + (r.process ? esc(r.process) + (r.done ? ' 完了' : '') + ' ' : '') + (r.extra ? '追加 ' + yen(r.extra) + ' ' + esc(r.reason) : '') + '</div></div>';
       }).join('');
-    }).withFailureHandler(function () {}).getMyRecent(me);
+    }).withFailureHandler(function () {}).getMyRecent(CODE, me);
   }
 </script>
 </body>
