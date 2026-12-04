@@ -13,7 +13,7 @@
   header h1 { font-size:18px; margin:0; flex:1; }
   header select { font-size:14px; padding:6px 8px; border-radius:6px; border:0; }
   header a { color:#cfe0f5; font-size:13px; }
-  main { padding:16px 20px; max-width:1200px; margin:0 auto; }
+  main { padding:16px 20px; max-width:1500px; margin:0 auto; }
   .tabs { display:flex; gap:4px; border-bottom:2px solid var(--line); margin-bottom:14px; flex-wrap:wrap; }
   .tabs button { border:0; background:none; padding:10px 16px; font-size:14px; color:var(--muted); border-bottom:3px solid transparent; margin-bottom:-2px; cursor:pointer; }
   .tabs button.on { color:var(--navy); font-weight:700; border-bottom-color:var(--accent); }
@@ -59,6 +59,16 @@
   .tag.wait { background:#fdf0d5; color:#a55200; }
   .proc.pend { background:#fdf0d5; }
   body.noapv .apvOnly { display:none !important; }
+  #listTable tr > :last-child:not(.empty) { position:sticky; right:0; background:#fff; box-shadow:-1px 0 0 var(--line); }
+  #listTable thead th:last-child:not(.empty) { background:#f7f9fc; }
+  #listTable tr.foot > :last-child { position:static; background:#fff8ef; box-shadow:none; }
+  .edit { border:1px solid var(--navy); color:var(--navy); background:#fff; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:12px; margin-right:4px; }
+  .dlg { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; z-index:10; padding:16px; }
+  .dlg > div { background:#fff; border-radius:12px; padding:20px; width:100%; max-width:520px; max-height:100%; overflow:auto; }
+  .dlg h2 { font-size:17px; margin:0 0 12px; }
+  .fld { display:grid; grid-template-columns:90px 1fr; gap:8px 10px; align-items:center; }
+  .fld input:not([type=checkbox]), .fld select { width:100%; font-size:14px; padding:8px 9px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  .dlg .acts { display:flex; gap:10px; justify-content:flex-end; margin-top:16px; }
   .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#1d2430; color:#fff; padding:10px 18px; border-radius:8px; font-size:14px; display:none; z-index:20; }
 </style>
 </head>
@@ -107,9 +117,11 @@
         <span class="hint" id="apvInfo" style="align-self:center"></span>
       </div>
       <div class="panel"><table id="listTable"></table></div>
+      <p class="hint">「免税の支払額」は、「作業者」シートの「免税」に○がある人と、同じ会社の人に出ます。</p>
     </section>
 
     <section id="t-person" class="hide">
+      <div class="filters"><button class="btn sm" data-rep="person">全員の月報を出力</button></div>
       <div class="panel"><table id="personTable"></table></div>
       <p class="hint">「免税の支払額」は、「作業者」シートの「免税」に○がある人と同じ会社の人だけに出ます。合計(税抜)に、消費税の一部(割合は「設定」シートの「免税の消費税支払率」)を足した金額です。</p>
     </section>
@@ -123,6 +135,7 @@
     </section>
 
     <section id="t-site" class="hide">
+      <div class="filters"><button class="btn sm" data-rep="site">全案件の月報を出力</button></div>
       <div class="panel"><table id="siteTable"></table></div>
       <p class="hint">選んでいる締めの期間の集計です。「日々の金額」は入力された日当と追加手当、「請負の支払い」は期間内に完了した工程の支払額です(どちらも税抜)。<span class="apvOnly">金額は承認済みの分だけです。</span></p>
     </section>
@@ -161,6 +174,32 @@
   </main>
 </div>
 
+<div class="dlg" id="editDlg"><div>
+  <h2>入力を修正</h2>
+  <div class="err" id="eErr"></div>
+  <div class="fld">
+    <label for="eDate">作業日</label><input type="date" id="eDate">
+    <label for="eType">種別</label><select id="eType"><option>常用</option><option>請負</option></select>
+    <label for="eSite">現場</label><input id="eSite" list="dlSites" autocomplete="off">
+    <label for="eProc">工程</label><select id="eProc"></select>
+    <span></span><label><input type="checkbox" id="eDone"> この工程が完了した</label>
+    <label for="eContent">作業内容</label><input id="eContent">
+    <label for="eWorker">作業者</label><input id="eWorker" list="dlWorkers" autocomplete="off">
+    <label for="eBase">基本</label><input type="number" id="eBase">
+    <label for="eExtra">追加</label><input type="number" id="eExtra">
+    <label for="eReason">追加理由</label><input id="eReason">
+  </div>
+  <p id="eAllRow" style="margin:14px 0 0"><label><input type="checkbox" id="eAll"> <span id="eAllText"></span></label></p>
+  <div class="acts"><button class="sbtn" id="eCancel">やめる</button><button class="btn sm" id="eSave">保存</button></div>
+  <datalist id="dlSites"></datalist><datalist id="dlWorkers"></datalist>
+</div></div>
+
+<div class="dlg" id="repDlg"><div>
+  <h2>月報</h2>
+  <div id="repBody"></div>
+  <div class="acts"><button class="sbtn" id="repClose">閉じる</button></div>
+</div></div>
+
 <script src="api.js"></script>
 <script>
   var PIN = '', DATA = null, PAYDATES = {}, PAYSEL = {}, LISTSEL = {}, LISTROWS = [];
@@ -181,16 +220,19 @@
       PIN = pin; ss('dezura_pin', pin);
       $('loginView').classList.add('hide'); $('appView').classList.remove('hide');
       $('sheetLink').href = r.sheetUrl;
-      PAYDATES = r.payDates || {};
-      $('closing').innerHTML = r.closings.map(function (c) {
-        return '<option value="' + c + '">' + c.replace(/-/g, '/') + '締め' + (PAYDATES[c] ? '(支払 ' + md(PAYDATES[c]) + ')' : '') + (c === r.current ? ' 今回' : '') + '</option>';
-      }).join('');
-      $('closing').value = r.current;
+      fillClosings(r, r.current);
       load();
     }, function (e) {
       $('loginBtn').disabled = false; ss('dezura_pin', '');
       var el = $('loginErr'); el.textContent = e.message || e; el.style.display = 'block';
     });
+  }
+  function fillClosings(r, sel) {
+    PAYDATES = r.payDates || {};
+    $('closing').innerHTML = r.closings.map(function (c) {
+      return '<option value="' + c + '">' + c.replace(/-/g, '/') + '締め' + (PAYDATES[c] ? '(支払 ' + md(PAYDATES[c]) + ')' : '') + (c === r.current ? ' 今回' : '') + '</option>';
+    }).join('');
+    $('closing').value = r.closings.indexOf(sel) >= 0 ? sel : r.current;
   }
   $('loginBtn').onclick = function () { login($('pin').value.trim()); };
   $('pin').onkeydown = function (e) { if (e.key === 'Enter') login(this.value.trim()); };
@@ -256,26 +298,28 @@
     var pend = DATA.records.filter(function (r) { return !r.approved; }).length;
     $('apvInfo').textContent = pend ? '未承認 ' + pend + '件(承認するまで台帳・支払い通知に載りません)' : 'すべて承認済みです';
     if (!rows.length) { $('listTable').innerHTML = '<tr><td class="empty">この条件の入力はありません</td></tr>'; return; }
-    var tb = 0, te = 0;
+    var tb = 0, te = 0, tx = 0;
     $('listTable').innerHTML = '<thead><tr>' + (need ? '<th><input type="checkbox" id="chkAll" title="表示中をすべて選ぶ"></th>' : '') +
-      '<th>作業日</th><th>種別</th><th>現場</th><th>作業者</th><th>作業内容</th><th>工程</th><th class="n">基本</th><th class="n">追加</th><th>追加理由</th><th class="n">合計</th><th>入力者</th>' +
+      '<th>作業日</th><th>種別</th><th>現場</th><th>作業者</th><th>作業内容</th><th>工程</th><th class="n">基本</th><th class="n">追加</th><th>追加理由</th><th class="n">合計</th><th class="n">免税の支払額</th><th>入力者</th>' +
       (need ? '<th>承認</th>' : '') + '<th></th></tr></thead><tbody>' +
       rows.map(function (r) {
-        tb += r.base; te += r.extra;
+        tb += r.base; te += r.extra; tx += r.exemptPay;
         return '<tr>' + (need ? '<td><input type="checkbox" class="rchk" data-id="' + esc(r.id) + '"' + (LISTSEL[r.id] ? ' checked' : '') + '></td>' : '') +
           '<td>' + md(r.date) + '</td><td><span class="tag' + (r.type === '請負' ? ' k' : '') + '">' + esc(r.type) + '</span></td><td>' + esc(r.site) + '</td><td>' + esc(r.worker) + '</td>' +
           '<td class="wrap">' + esc(r.content) + '</td><td>' + (r.process ? esc(r.process) + (r.done ? ' <span class="tag ok">完了</span>' : '') : '') + '</td>' +
           '<td class="n">' + yen(r.base) + '</td><td class="n">' + (r.extra ? '<span class="plus">+' + yen(r.extra) + '</span>' : '') + '</td><td class="wrap">' + esc(r.reason) + '</td>' +
-          '<td class="n"><b>' + yen(r.total) + '</b>' + (r.exemptPay ? '<div class="hint">免税 ' + yen(r.exemptPay) + '</div>' : '') + '</td><td class="hint">' + esc(r.inputBy) + '</td>' +
+          '<td class="n"><b>' + yen(r.total) + '</b></td><td class="n">' + (r.exemptPay ? yen(r.exemptPay) : '—') + '</td><td class="hint">' + esc(r.inputBy) + '</td>' +
           (need ? '<td>' + (r.approved ? '<span class="tag ok">承認済み</span>' : '<button class="apvbtn" data-id="' + esc(r.id) + '">承認</button>') + '</td>' : '') +
-          '<td><button class="del" data-id="' + esc(r.id) + '">取消</button></td></tr>';
+          '<td><button class="edit" data-id="' + esc(r.id) + '">修正</button><button class="del" data-id="' + esc(r.id) + '">取消</button></td></tr>';
       }).join('') +
-      '<tr class="foot">' + (need ? '<td></td>' : '') + '<td colspan="6">合計 ' + rows.length + '件</td><td class="n">' + yen(tb) + '</td><td class="n">' + yen(te) + '</td><td></td><td class="n">' + yen(tb + te) + '</td><td colspan="' + (need ? 3 : 2) + '"></td></tr></tbody>';
+      '<tr class="foot">' + (need ? '<td></td>' : '') + '<td colspan="6">合計 ' + rows.length + '件</td><td class="n">' + yen(tb) + '</td><td class="n">' + yen(te) + '</td><td></td><td class="n">' + yen(tb + te) + '</td><td class="n">' + (tx ? yen(tx) : '—') + '</td><td colspan="' + (need ? 3 : 2) + '"></td></tr></tbody>';
   }
 
   $('listTable').onclick = function (e) {
     var a = e.target.closest('.apvbtn');
     if (a) { a.disabled = true; approve([a.getAttribute('data-id')], true); return; }
+    var ed = e.target.closest('.edit');
+    if (ed) { openEdit(ed.getAttribute('data-id')); return; }
     var b = e.target.closest('.del'); if (!b) return;
     var r = DATA.records.filter(function (x) { return x.id === b.getAttribute('data-id'); })[0];
     if (!confirm(md(r.date) + ' ' + r.site + ' / ' + r.worker + ' の入力を取り消しますか?\n(スプレッドシートの行は残り、「削除」と記録されます)')) return;
@@ -307,16 +351,73 @@
     approve(ids, true);
   };
 
+  /* ---------- 入力の修正 ---------- */
+  var EDIT = null;
+  function mates(id) { var g = id.replace(/-\d+$/, ''); return DATA.records.filter(function (r) { return r.id !== id && r.id.replace(/-\d+$/, '') === g; }); }
+  function opts(list) { return list.map(function (n) { return '<option value="' + esc(n) + '">'; }).join(''); }
+  function fillProc(keep) {
+    var o = DATA.options, t = $('eType').value, s = o.sites.filter(function (x) { return x.name === $('eSite').value.trim(); })[0];
+    // 入力画面と同じ選択肢。今の値がそこに無くても残す
+    var list = t === '請負' ? (s ? s.stages : o.stages).slice() : o.stages.map(function (x) { return x.replace(/[①②③④]$/, ''); }).concat('その他');
+    if (EDIT.process && t === EDIT.type && $('eSite').value.trim() === EDIT.site) list.push(EDIT.process);
+    list = list.filter(function (x, i) { return list.indexOf(x) === i; });
+    $('eProc').innerHTML = '<option value="">選んでください</option>' + list.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
+    $('eProc').value = list.indexOf(keep) >= 0 ? keep : '';
+  }
+  function openEdit(id) {
+    var r = EDIT = DATA.records.filter(function (x) { return x.id === id; })[0], m = mates(id);
+    $('dlSites').innerHTML = opts(DATA.options.sites.map(function (s) { return s.name; }));
+    $('dlWorkers').innerHTML = opts(DATA.options.workers);
+    $('eDate').value = r.date; $('eType').value = r.type; $('eSite').value = r.site; $('eContent').value = r.content;
+    $('eWorker').value = r.worker; $('eBase').value = r.base; $('eExtra').value = r.extra || ''; $('eReason').value = r.reason;
+    $('eDone').checked = r.done; $('eErr').style.display = 'none';
+    fillProc(r.process);
+    $('eAll').checked = m.length > 0;
+    $('eAllRow').classList.toggle('hide', !m.length);
+    $('eAllText').textContent = '一緒に入力された ' + m.map(function (x) { return x.worker; }).join('、') + ' も、作業日から作業内容までを同じ内容に直す';
+    $('editDlg').style.display = 'flex';
+  }
+  $('eType').onchange = $('eSite').onchange = function () { fillProc($('eProc').value); };
+  $('eCancel').onclick = function () { $('editDlg').style.display = 'none'; };
+  $('eSave').onclick = function () {
+    var b = this; b.disabled = true; b.textContent = '保存中…';
+    var end = function () { b.disabled = false; b.textContent = '保存'; };
+    run('adminUpdate', [PIN, EDIT.id, {
+      date: $('eDate').value, type: $('eType').value, site: $('eSite').value, process: $('eProc').value, complete: $('eDone').checked, content: $('eContent').value,
+      worker: $('eWorker').value, base: $('eBase').value, extra: $('eExtra').value, reason: $('eReason').value, all: $('eAll').checked
+    }], function (r) {
+      end(); $('editDlg').style.display = 'none';
+      var moved = r.closing !== DATA.closing;
+      toast(r.count + '件を直しました' + (moved ? '(' + md(r.closing) + '締めに移りました)' : ''));
+      if (moved) run('adminInit', [PIN], function (x) { fillClosings(x, DATA.closing); load(); }); else load();
+    }, function (e) { end(); $('eErr').textContent = e.message || e; $('eErr').style.display = 'block'; });
+  };
+
+  /* ---------- 月報 ---------- */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-rep]'); if (!b) return;
+    $('repBody').innerHTML = '作成中…(人数や案件が多いと1分ほどかかります)';
+    $('repDlg').style.display = 'flex';
+    run('adminReport', [PIN, $('closing').value, b.getAttribute('data-rep'), b.getAttribute('data-name') || ''], function (r) {
+      $('repBody').innerHTML = '<p style="margin-top:0">「' + esc(r.name) + '」を作成しました</p>' +
+        '<a class="btn sm" style="text-decoration:none;display:inline-block" href="' + esc(r.xlsxUrl) + '" target="_blank">Excelをダウンロード</a> ' +
+        '<a class="sbtn" style="text-decoration:none;display:inline-block" href="' + esc(r.pdfUrl) + '" target="_blank">PDFをダウンロード</a> ' +
+        '<a href="' + esc(r.url) + '" target="_blank" style="margin-left:8px">スプレッドシートで開く</a>';
+    }, function (e) { $('repBody').textContent = e.message || e; });
+  });
+  $('repClose').onclick = function () { $('repDlg').style.display = 'none'; };
+  function repBtn(kind, name) { return '<td><button class="sbtn" style="padding:4px 10px" data-rep="' + kind + '" data-name="' + esc(name) + '">月報</button></td>'; }
+
   function renderPerson() {
     var s = DATA.summary;
     if (!s.length) { $('personTable').innerHTML = '<tr><td class="empty">データがありません</td></tr>'; return; }
     var t = { days: 0, base: 0, extra: 0, ukeoi: 0, total: 0, exemptPay: 0 };
-    $('personTable').innerHTML = '<thead><tr><th>作業者</th><th class="n">常用 日数</th><th class="n">常用 基本</th><th class="n">追加手当</th><th class="n">請負(日々の金額)</th><th class="n">合計</th><th class="n">免税の支払額</th></tr></thead><tbody>' +
+    $('personTable').innerHTML = '<thead><tr><th>作業者</th><th class="n">常用 日数</th><th class="n">常用 基本</th><th class="n">追加手当</th><th class="n">請負(日々の金額)</th><th class="n">合計</th><th class="n">免税の支払額</th><th></th></tr></thead><tbody>' +
       s.map(function (p) {
         Object.keys(t).forEach(function (k) { t[k] += p[k]; });
-        return '<tr><td>' + esc(p.name) + '</td><td class="n">' + p.days + '</td><td class="n">' + yen(p.base) + '</td><td class="n">' + (p.extra ? '<span class="plus">+' + yen(p.extra) + '</span>' : '0') + '</td><td class="n">' + yen(p.ukeoi) + '</td><td class="n"><b>' + yen(p.total) + '</b></td><td class="n">' + (p.exemptPay ? yen(p.exemptPay) : '—') + '</td></tr>';
+        return '<tr><td>' + esc(p.name) + '</td><td class="n">' + p.days + '</td><td class="n">' + yen(p.base) + '</td><td class="n">' + (p.extra ? '<span class="plus">+' + yen(p.extra) + '</span>' : '0') + '</td><td class="n">' + yen(p.ukeoi) + '</td><td class="n"><b>' + yen(p.total) + '</b></td><td class="n">' + (p.exemptPay ? yen(p.exemptPay) : '—') + '</td>' + repBtn('person', p.name) + '</tr>';
       }).join('') +
-      '<tr class="foot"><td>合計</td><td class="n">' + t.days + '</td><td class="n">' + yen(t.base) + '</td><td class="n">' + yen(t.extra) + '</td><td class="n">' + yen(t.ukeoi) + '</td><td class="n">' + yen(t.total) + '</td><td class="n">' + (t.exemptPay ? yen(t.exemptPay) : '—') + '</td></tr></tbody>';
+      '<tr class="foot"><td>合計</td><td class="n">' + t.days + '</td><td class="n">' + yen(t.base) + '</td><td class="n">' + yen(t.extra) + '</td><td class="n">' + yen(t.ukeoi) + '</td><td class="n">' + yen(t.total) + '</td><td class="n">' + (t.exemptPay ? yen(t.exemptPay) : '—') + '</td><td></td></tr></tbody>';
   }
 
   function renderUkeoi() {
@@ -362,16 +463,16 @@
     order.sort(function (a, b) { return (map[b].daily + map[b].ukeoi) - (map[a].daily + map[a].ukeoi) || map[b].count - map[a].count; });
     var t = { count: 0, daily: 0, ukeoi: 0, wait: 0, waitN: 0 };
     $('siteTable').innerHTML = '<thead><tr><th>案件</th><th class="n">延べ人数</th><th>内訳</th><th class="n">日々の金額</th><th class="n">請負の支払い</th><th class="n">合計</th>' +
-      (need ? '<th class="n">未承認の金額</th><th>未承認</th>' : '') + '</tr></thead><tbody>' +
+      (need ? '<th class="n">未承認の金額</th><th>未承認</th>' : '') + '<th></th></tr></thead><tbody>' +
       order.map(function (n) {
         var m = map[n];
         Object.keys(t).forEach(function (k) { t[k] += m[k]; });
         var detail = Object.keys(m.people).map(function (w) { return esc(w) + ' ' + m.people[w]; }).join(' / ');
         return '<tr><td><b>' + esc(n) + '</b></td><td class="n">' + m.count + '人</td><td class="wrap hint">' + detail + '</td><td class="n">¥' + yen(m.daily) + '</td><td class="n">¥' + yen(m.ukeoi) + '</td><td class="n"><b>¥' + yen(m.daily + m.ukeoi) + '</b></td>' +
-          (need ? '<td class="n">' + (m.wait ? '¥' + yen(m.wait) : '—') + '</td><td>' + (m.waitN ? '<span class="tag wait">' + m.waitN + '件</span>' : '—') + '</td>' : '') + '</tr>';
+          (need ? '<td class="n">' + (m.wait ? '¥' + yen(m.wait) : '—') + '</td><td>' + (m.waitN ? '<span class="tag wait">' + m.waitN + '件</span>' : '—') + '</td>' : '') + (m.count ? repBtn('site', n) : '<td></td>') + '</tr>';
       }).join('') +
       '<tr class="foot"><td>合計</td><td class="n">' + t.count + '人</td><td></td><td class="n">¥' + yen(t.daily) + '</td><td class="n">¥' + yen(t.ukeoi) + '</td><td class="n">¥' + yen(t.daily + t.ukeoi) + '</td>' +
-      (need ? '<td class="n">¥' + yen(t.wait) + '</td><td>' + t.waitN + '件</td>' : '') + '</tr></tbody>';
+      (need ? '<td class="n">¥' + yen(t.wait) + '</td><td>' + t.waitN + '件</td>' : '') + '<td></td></tr></tbody>';
   }
 
   /* ---------- 協力会社別 ---------- */

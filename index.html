@@ -117,7 +117,7 @@
     <div class="card" id="procCard">
       <label class="t">工程<span class="req">必須</span></label>
       <div class="procs" id="procs"></div>
-      <label class="check hide" id="completeRow"><input type="checkbox" id="complete"> この工程が完了した</label>
+      <label class="check"><input type="checkbox" id="complete"> この工程が完了した</label>
     </div>
 
     <div class="card">
@@ -245,7 +245,6 @@
     var b = e.target.closest('button'); if (!b) return;
     st.type = b.getAttribute('data-v');
     Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
-    $('completeRow').classList.toggle('hide', st.type !== '請負');
     st.sel.forEach(function (n) { st.amounts[n].base = st.type === '常用' ? baseOf(n) : 0; });
     renderSites(); renderProcs(); renderWorkers();
   };
@@ -328,16 +327,16 @@
     var done = (D.done && D.done[siteName()]) || {};
     var site = D.sites.filter(function (x) { return x.name === siteName(); })[0];
     var stages = (site && site.stages && site.stages.length) ? site.stages : D.defaultStages;
-    // 常用は標準の工程+その他(先行外配①②のような枝番はまとめる)。完了の管理は請負だけ
+    // 常用は標準の工程+その他(先行外配①②のような枝番はまとめる)。完了は記録だけで、支払いには使わない
     if (st.type === '常用') {
       stages = D.defaultStages.map(function (x) { return x.replace(/[①②③④]$/, ''); })
         .filter(function (x, i, a) { return a.indexOf(x) === i; }).concat('その他');
-      done = null;
+      done = (D.doneJoyo && D.doneJoyo[siteName()]) || {};
     }
     if (stages.indexOf(st.process) < 0) st.process = '';
     $('procs').innerHTML = stages.map(function (p) {
       return '<button type="button" class="proc' + (st.process === p ? ' on' : '') + '" data-p="' + esc(p) + '">' + esc(p) +
-        (!done ? '' : done[p] ? '<small>✓ ' + md(done[p]) + ' 完了済み</small>' : '<small style="color:#6b7685">未完了</small>') + '</button>';
+        (done[p] && p !== 'その他' ? '<small>✓ ' + md(done[p]) + ' 完了済み</small>' : st.type === '常用' ? '' : '<small style="color:#6b7685">未完了</small>') + '</button>';
     }).join('');
   }
   $('procs').onclick = function (e) { var b = e.target.closest('.proc'); if (!b) return; st.process = b.getAttribute('data-p'); renderProcs(); };
@@ -422,7 +421,7 @@
     var p = {
       inputBy: $('me').value, date: $('date').value, type: st.type, site: siteName(),
       content: $('content').value.trim(), process: st.process,
-      complete: st.type === '請負' && $('complete').checked,
+      complete: $('complete').checked,
       workers: st.sel.map(function (n) { var a = st.amounts[n]; return { name: n, base: a.base, extra: a.extra, reason: a.extra ? a.reason : '' }; })
     };
     if (!p.inputBy) throw new Error('あなたの名前を選んでください');
@@ -463,7 +462,7 @@
       $('doneView').classList.remove('hide');
       $('doneMsg').innerHTML = esc(p.site) + '<br>' + r.count + '人分 / ' + yen(r.total) + '<br>(' + md(r.closing) + '締め)' +
         (p.complete ? '<br><b>' + esc(p.process) + ' を完了にしました</b>' : '');
-      if (p.complete) { D.done[p.site] = D.done[p.site] || {}; if (!D.done[p.site][p.process]) D.done[p.site][p.process] = p.date; }
+      if (p.complete) { var dm = p.type === '請負' ? D.done : (D.doneJoyo = D.doneJoyo || {}); dm[p.site] = dm[p.site] || {}; if (!dm[p.site][p.process]) dm[p.site][p.process] = p.date; }
       window.scrollTo(0, 0);
     }).withFailureHandler(function (e) {
       btn.disabled = false; btn.textContent = '送信する';
