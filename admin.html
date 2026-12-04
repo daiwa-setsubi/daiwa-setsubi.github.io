@@ -123,7 +123,7 @@
     <section id="t-person" class="hide">
       <div class="filters"><button class="btn sm" data-rep="person">全員の月報を出力</button></div>
       <div class="panel"><table id="personTable"></table></div>
-      <p class="hint">「免税の支払額」は、「作業者」シートの「免税」に○がある人と同じ会社の人だけに出ます。合計(税抜)に、消費税の一部(割合は「設定」シートの「免税の消費税支払率」)を足した金額です。</p>
+      <p class="hint">「免税の支払額」は、「作業者」シートの「免税」に○がある人と同じ会社の人だけに出ます。1件ごとに、合計(税抜)× 1.07 ÷ 1.1 を50円単位で切り上げた金額です。</p>
     </section>
 
     <section id="t-ukeoi" class="hide">
@@ -434,7 +434,7 @@
           var state = p.done ? '✓ ' + md(p.done) + ' 完了' : p.pending ? '承認待ち(' + md(p.pending) + ' 完了の入力)' : '未完了';
           return '<td class="' + cls + '"' + (p.done && !p.inPeriod ? ' style="background:#e3f4ea"' : '') + '>' +
             '<div><b>' + esc(p.name) + '</b> <span class="hint">' + (p.pct === null ? '残額' : p.pct + '%') + '</span></div>' +
-            '<div class="a">¥' + yen(p.amount) + '</div>' + (p.exempt ? '<div class="d">免税 支払額 ¥' + yen(p.amount + Math.round(p.amount * p.tax)) + '</div>' : p.mixed ? '<div class="d">免税と課税の人が混在(消費税10%で計算)</div>' : '') + '<div class="d">' + state + '</div></td>';
+            '<div class="a">¥' + yen(p.amount) + '</div>' + (p.exempt ? '<div class="d">免税 支払額 ¥' + yen(p.pay) + '</div>' : p.mixed ? '<div class="d">免税と課税の人が混在(消費税10%で計算)</div>' : '') + '<div class="d">' + state + '</div></td>';
         }).join('');
         for (var j = s.processes.length; j < max; j++) cells += '<td></td>';
         return '<tr><td>' + esc(s.name) + (s.active ? '' : ' <span class="hint">(無効)</span>') + '</td><td><span class="tag' + (s.status === '施工中' ? ' ok' : '') + '">' + esc(s.status) + '</span></td><td class="n">' + yen(s.contract) + '</td>' + cells +

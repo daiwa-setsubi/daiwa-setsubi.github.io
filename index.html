@@ -194,8 +194,8 @@
   function exemptText(n) {
     var w = D.workers.filter(function (x) { return x.name === n; })[0], a = st.amounts[n], v = a.base + a.extra;
     if (!w || !w.exempt || !v) return '';
-    var tax = Math.round(v * D.exemptTax);
-    return '免税の支払額 ' + yen(v + tax) + '(消費税 ' + yen(tax) + ')';
+    // 税抜 × 1.07 ÷ 1.1 を50円単位で切り上げ(Code.gs の exemptPay_ と同じ)
+    return '免税の支払額 ' + yen(Math.ceil(v * Math.round((1 + D.exemptTax) * 100000) / 5500000) * 50);
   }
   function baseOf(name) { var w = D.workers.filter(function (x) { return x.name === name; })[0]; return w ? w.base : 0; }
 
