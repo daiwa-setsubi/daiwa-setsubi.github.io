@@ -116,6 +116,7 @@
         <button class="sbtn" id="unapvSel">チェックした入力の承認を取消</button>
         <span class="hint" id="apvInfo" style="align-self:center"></span>
       </div>
+      <div class="filters"><button class="btn sm" id="listExport">表示中の明細をExcel出力</button></div>
       <div class="panel"><table id="listTable"></table></div>
       <p class="hint">「免税の支払額」は、「作業者」シートの「免税」に○がある人と、同じ会社の人に出ます。</p>
     </section>
@@ -165,8 +166,8 @@
 
     <section id="t-excel" class="hide">
       <div class="panel" style="padding:20px">
-        <div style="font-weight:700;font-size:16px;margin-bottom:6px">外注発注台帳をExcelで出力</div>
-        <p class="hint" style="margin-top:0">選んでいる締めの期間に完了した工程の支払いを、原本と同じ形(1現場4行、1〜4回目の支払い)で出力します。ファイルはGoogleドライブの出力フォルダにも保存されます。</p>
+        <div style="font-weight:700;font-size:16px;margin-bottom:6px">明細と外注発注台帳をExcelで出力</div>
+        <p class="hint" style="margin-top:0">1枚目の「明細」シートに、選んでいる締めの入力を「明細」画面と同じ列で全部出します。2枚目の「外注発注台帳」シートには、期間内に完了した工程の支払いを原本と同じ形(1現場4行、1〜4回目の支払い)で出します。ファイルはGoogleドライブの出力フォルダにも保存されます。</p>
         <button class="btn" id="exportBtn">Excelを作る</button>
         <div id="exportResult" style="margin-top:14px"></div>
       </div>
@@ -590,6 +591,17 @@
     var t = $('toast'); t.textContent = msg; t.style.display = 'block';
     clearTimeout(toast._t); toast._t = setTimeout(function () { t.style.display = 'none'; }, 2200);
   }
+
+  $('listExport').onclick = function () {
+    if (!LISTROWS || !LISTROWS.length) { toast('出力する明細がありません'); return; }
+    $('repBody').innerHTML = '作成中…(10秒ほど)';
+    $('repDlg').style.display = 'flex';
+    run('adminExport', [PIN, $('closing').value, LISTROWS.map(function (r) { return r.id; })], function (r) {
+      $('repBody').innerHTML = '<p style="margin-top:0">「' + esc(r.name) + '」を作成しました(明細 ' + LISTROWS.length + '件)</p>' +
+        '<a class="btn sm" style="text-decoration:none;display:inline-block" href="' + esc(r.xlsxUrl) + '" target="_blank">Excelをダウンロード</a> ' +
+        '<a href="' + esc(r.url) + '" target="_blank" style="margin-left:8px">スプレッドシートで開く</a>';
+    }, function (e) { $('repBody').textContent = e.message || e; });
+  };
 
   $('exportBtn').onclick = function () {
     var b = this; b.disabled = true; b.textContent = '作成中…(10秒ほど)';
