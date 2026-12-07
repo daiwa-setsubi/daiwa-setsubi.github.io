@@ -54,6 +54,11 @@
   .recent .it .s { color:var(--muted); font-size:12px; }
   .tag { display:inline-block; font-size:11px; padding:1px 6px; border-radius:4px; background:#e6edf7; color:var(--navy); margin-right:4px; }
   .tag.k { background:#fff0e0; color:#a55200; }
+  .tag.ok { background:#e3f4ea; color:#1f8a4c; }
+  .tag.wait { background:#fdf0d5; color:#a55200; }
+  .edbtn { float:right; margin-left:8px; padding:4px 12px; font-size:13px; border:1px solid var(--navy); color:var(--navy); background:#fff; border-radius:6px; }
+  .ef { margin-top:10px; }
+  .ef > span { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
   .loading { text-align:center; color:var(--muted); padding:40px; }
   .pick { width:100%; text-align:left; font-size:16px; padding:12px 36px 12px 12px; border:1px solid var(--line); border-radius:8px; color:var(--text);
     background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%236b7685' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center; }
@@ -138,6 +143,7 @@
     <div class="card recent">
       <label class="t">最近の入力</label>
       <div id="recent" class="hint">—</div>
+      <div class="hint">管理者が承認するまでは「修正」で直せます。承認された入力は直せません。</div>
     </div>
   </div>
 
@@ -175,9 +181,29 @@
   </div>
 </div>
 
+<div class="modal" id="editModal">
+  <div class="sheet">
+    <div style="font-weight:700;font-size:18px;margin-bottom:4px">入力を修正</div>
+    <div id="eWho" class="hint"></div>
+    <div class="ef"><span>作業日</span><input type="date" id="eDate"></div>
+    <div class="ef"><span>現場</span><select id="eSite"></select></div>
+    <div class="ef"><span>工程</span><select id="eProc"></select></div>
+    <label class="check" id="eDoneBox"><input type="checkbox" id="eDone"> この工程が完了した</label>
+    <div class="ef"><span>作業内容</span><textarea id="eContent"></textarea></div>
+    <div class="row"><span>基本</span><input type="number" id="eBase" inputmode="numeric" min="0"></div>
+    <div class="row"><span>追加</span><input type="number" id="eExtra" inputmode="numeric" min="0"></div>
+    <div class="row"><span>理由</span><input type="text" id="eReason" maxlength="100"></div>
+    <label class="hint" id="eAllBox" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="eAll" checked style="width:20px;height:20px"> 一緒に送った他の人の 作業日・現場・工程・作業内容 もそろえて直す(承認前の人だけ)</label>
+    <div style="display:flex;gap:10px;margin-top:16px">
+      <button class="btn sub" id="eBack" style="flex:1">やめる</button>
+      <button class="btn" id="eSave" style="flex:2">修正を保存</button>
+    </div>
+  </div>
+</div>
+
 <script src="api.js"></script>
 <script>
-  var D = null;
+  var D = null, RECENT = [], EDIT = null;
   var st = { type: '常用', process: '', sel: [], amounts: {} };
   var OTHER = '__other__';
   var $ = function (id) { return document.getElementById(id); };
@@ -481,13 +507,69 @@
     var me = $('me').value; if (!me) return;
     google.script.run.withSuccessHandler(function (rows) {
       if (!rows.length) { $('recent').innerHTML = '<span class="hint">まだありません</span>'; return; }
-      $('recent').innerHTML = rows.map(function (r) {
-        return '<div class="it"><span class="tag' + (r.type === '請負' ? ' k' : '') + '">' + esc(r.type) + '</span>' + md(r.date) + ' ' + esc(r.site) + ' / ' + esc(r.worker) +
+      RECENT = rows;
+      $('recent').innerHTML = rows.map(function (r, i) {
+        var apv = r.approved ? '<span class="tag ok">承認済み</span>' : r.editable ? '<span class="tag wait">未承認</span>' : '';
+        return '<div class="it">' + (r.editable ? '<button type="button" class="edbtn" data-i="' + i + '">修正</button>' : '') +
+          '<span class="tag' + (r.type === '請負' ? ' k' : '') + '">' + esc(r.type) + '</span>' + apv + md(r.date) + ' ' + esc(r.site) + ' / ' + esc(r.worker) +
           ' <b style="float:right">' + yen(r.total) + '</b>' +
           '<div class="s">' + (r.process ? esc(r.process) + (r.done ? ' 完了' : '') + ' ' : '') + (r.extra ? '追加 ' + yen(r.extra) + ' ' + esc(r.reason) : '') + '</div></div>';
       }).join('');
     }).withFailureHandler(function () {}).getMyRecent(CODE, me);
   }
+
+  /* ---------- 最近の入力の修正(承認前だけ) ---------- */
+  function editStages(type, site) {
+    var s = D.sites.filter(function (x) { return x.name === site; })[0];
+    if (type === '常用') return D.defaultStages.map(function (x) { return x.replace(/[①②③④]$/, ''); })
+      .filter(function (x, i, a) { return a.indexOf(x) === i; }).concat('その他');
+    return (s && s.stages && s.stages.length) ? s.stages : D.defaultStages;
+  }
+  function fillProcs(keep) {
+    var list = editStages(EDIT.type, $('eSite').value);
+    if (keep && list.indexOf(keep) < 0) list = [keep].concat(list);
+    $('eProc').innerHTML = (EDIT.type === '常用' ? '<option value="">(なし)</option>' : '') + list.map(function (p) { return '<option>' + esc(p) + '</option>'; }).join('');
+    $('eProc').value = keep && list.indexOf(keep) >= 0 ? keep : (EDIT.type === '常用' ? '' : list[0]);
+    $('eDoneBox').style.display = $('eProc').value ? '' : 'none';
+  }
+  $('recent').onclick = function (e) {
+    var b = e.target.closest('.edbtn'); if (!b) return;
+    var r = RECENT[Number(b.getAttribute('data-i'))]; if (!r || !r.editable) return;
+    EDIT = r; clearErr();
+    $('eWho').textContent = r.type + ' / ' + r.worker;
+    $('eDate').value = r.date;
+    var names = D.sites.map(function (s) { return s.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; });
+    if (names.indexOf(r.site) < 0) names.unshift(r.site);
+    $('eSite').innerHTML = names.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
+    $('eSite').value = r.site;
+    fillProcs(r.process);
+    $('eDone').checked = !!r.done;
+    $('eContent').value = r.content || '';
+    $('eBase').value = r.base; $('eExtra').value = r.extra; $('eReason').value = r.reason || '';
+    $('eAllBox').style.display = RECENT.some(function (x) { return x !== r && x.id.replace(/-\d+$/, '') === r.id.replace(/-\d+$/, ''); }) ? 'flex' : 'none';
+    $('editModal').style.display = 'flex';
+  };
+  $('eSite').onchange = function () { fillProcs($('eProc').value); };
+  $('eProc').onchange = function () { $('eDoneBox').style.display = this.value ? '' : 'none'; };
+  $('eBack').onclick = function () { $('editModal').style.display = 'none'; };
+  $('eSave').onclick = function () {
+    var extra = Math.max(0, Math.round(Number($('eExtra').value) || 0));
+    var p = { date: $('eDate').value, type: EDIT.type, site: $('eSite').value, process: $('eProc').value, complete: !!$('eProc').value && $('eDone').checked,
+      content: $('eContent').value, base: Math.max(0, Math.round(Number($('eBase').value) || 0)), extra: extra, reason: $('eReason').value,
+      all: $('eAllBox').style.display !== 'none' && $('eAll').checked };
+    if (extra && !p.reason.trim()) { alert('追加の理由を入れてください'); return; }
+    var btn = this; btn.disabled = true; btn.textContent = '保存中…';
+    google.script.run.withSuccessHandler(function (r) {
+      btn.disabled = false; btn.textContent = '修正を保存';
+      $('editModal').style.display = 'none';
+      alert(r.count + '件を修正しました');
+      loadRecent();
+    }).withFailureHandler(function (e) {
+      btn.disabled = false; btn.textContent = '修正を保存';
+      alert(e.message || String(e));
+      loadRecent();
+    }).updateMyReport(CODE, $('me').value, EDIT.id, p);
+  };
 </script>
 </body>
 </html>

@@ -108,7 +108,7 @@
         <select id="fType"><option value="">常用・請負</option><option>常用</option><option>請負</option></select>
         <input id="fSite" placeholder="現場名で絞り込み">
         <label class="hint" style="align-self:center"><input type="checkbox" id="fExtra"> 追加手当ありだけ</label>
-        <label class="hint apvOnly" style="align-self:center"><input type="checkbox" id="fPending"> 未承認だけ</label>
+        <select id="fApv" class="apvOnly"><option value="">承認:すべて</option><option value="pend">未承認だけ</option><option value="ok">承認済みだけ</option></select>
       </div>
       <div class="filters apvOnly" id="approveBar">
         <button class="btn sm" id="apvSel">チェックした入力を承認</button>
@@ -130,8 +130,9 @@
     <section id="t-ukeoi" class="hide">
       <div class="filters">
         <select id="uStatus"><option value="">状態:すべて</option><option>施工前</option><option>施工中</option><option>完工</option><option>失注</option></select>
+        <select id="uShow"><option value="">すべての現場(締めの期間に関係なく)</option><option value="now">この締めの期間に完了した工程がある現場</option><option value="open">未完了の工程がある現場</option></select>
       </div>
-      <div class="legend"><span><i style="background:#e3f4ea"></i>完了済み</span><span><i style="background:#fff4e6"></i>この締めの期間に完了(今回の支払い)</span><span class="apvOnly"><i style="background:#fdf0d5;border:1px dashed #e8780c"></i>完了の入力あり・承認待ち</span></div>
+      <div class="legend"><span><i style="background:#e3f4ea"></i>完了済み</span><span><i style="background:#fff4e6"></i>完了済みのうち、選んでいる締めの期間に完了(今回の支払い)</span><span class="apvOnly"><i style="background:#fdf0d5;border:1px dashed #e8780c"></i>完了の入力あり・承認待ち</span></div>
       <div class="panel"><table id="ukeoiTable"></table></div>
     </section>
 
@@ -286,14 +287,14 @@
     ].concat(DATA.needApproval ? [['未承認の入力', DATA.records.filter(function (r) { return !r.approved; }).length + ' 件']] : []).map(function (k) { return '<div class="kpi"><div class="l">' + k[0] + '</div><div class="v">' + k[1] + '</div></div>'; }).join('');
   }
 
-  ['fWorker', 'fType', 'fSite', 'fExtra', 'fPending'].forEach(function (id) { $(id).addEventListener('input', renderList); $(id).addEventListener('change', renderList); });
+  ['fWorker', 'fType', 'fSite', 'fExtra', 'fApv'].forEach(function (id) { $(id).addEventListener('input', renderList); $(id).addEventListener('change', renderList); });
 
   function renderList() {
     if (!DATA) return;
     var need = DATA.needApproval;
-    var w = $('fWorker').value, t = $('fType').value, s = $('fSite').value.trim(), x = $('fExtra').checked, pd = need && $('fPending').checked;
+    var w = $('fWorker').value, t = $('fType').value, s = $('fSite').value.trim(), x = $('fExtra').checked, ap = need ? $('fApv').value : '';
     var rows = DATA.records.filter(function (r) {
-      return (!w || r.worker === w) && (!t || r.type === t) && (!s || r.site.indexOf(s) >= 0) && (!x || r.extra) && (!pd || !r.approved);
+      return (!w || r.worker === w) && (!t || r.type === t) && (!s || r.site.indexOf(s) >= 0) && (!x || r.extra) && (!ap || (ap === 'ok') === !!r.approved);
     }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.created < b.created ? -1 : 1); });
     LISTROWS = rows;
     var pend = DATA.records.filter(function (r) { return !r.approved; }).length;
@@ -422,8 +423,12 @@
   }
 
   function renderUkeoi() {
-    var fs = $('uStatus').value;
-    var list = DATA.progress.filter(function (s) { return !fs || s.status === fs; });
+    var fs = $('uStatus').value, sh = $('uShow').value;
+    var list = DATA.progress.filter(function (s) {
+      return (!fs || s.status === fs) &&
+        (sh !== 'now' || s.processes.some(function (p) { return p.inPeriod; })) &&
+        (sh !== 'open' || s.processes.some(function (p) { return !p.done; }));
+    });
     if (!list.length) { $('ukeoiTable').innerHTML = '<tr><td class="empty">該当する請負の現場がありません(「現場」シートの種別を「請負」にしてください)</td></tr>'; return; }
     var max = Math.max.apply(null, list.map(function (s) { return s.processes.length; }));
     var heads = ''; for (var i = 1; i <= max; i++) heads += '<th>' + i + '回目</th>';
@@ -443,6 +448,7 @@
       }).join('') + '</tbody>';
   }
   $('uStatus').addEventListener('change', renderUkeoi);
+  $('uShow').addEventListener('change', renderUkeoi);
 
   /* ---------- 案件別 ---------- */
   function renderSite() {
