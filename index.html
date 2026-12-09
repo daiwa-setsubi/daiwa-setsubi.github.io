@@ -221,7 +221,6 @@
       <div class="row"><span>材料</span><input type="number" id="eMaterial" inputmode="numeric" min="0"></div>
       <div class="mcs" id="eMach"></div>
       <div class="row" id="eOtherRow"><span>その他</span><input type="number" id="eOther" inputmode="numeric" min="0"></div>
-      <div class="row"><span>メモ</span><input type="text" id="eReason" maxlength="100"></div>
     </div>
     <div class="nopay hide" id="eNoPay">「その他」は工程の記録だけです。金額は0円になります。</div>
     <label class="hint" id="eAllBox" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="eAll" checked style="width:20px;height:20px"> 一緒に送った他の人の 作業日・現場・工程・作業内容 もそろえて直す(承認前の人だけ)</label>
@@ -522,8 +521,7 @@
         (ms.length ? '<div class="mcs"><span>重機</span>' + ms.map(function (m) {
           var on = a.machines.indexOf(m.name) >= 0;
           return '<label class="mch' + (on ? ' on' : '') + '"><input type="checkbox" data-m="' + esc(m.name) + '"' + (on ? ' checked' : '') + '>' + esc(m.name) + ' ' + yen(m.price) + '</label>';
-        }).join('') + '</div>' : '') +
-        '<div class="row"><span>メモ</span><input type="text" data-k="reason" value="' + esc(a.reason) + '" placeholder="交通費・材料の内容など(なくても可)"></div>';
+        }).join('') + '</div>' : '<div class="mcs"><span>重機</span><span class="hint" style="width:auto;margin:0">まだ登録がありません(事務所で「重機」シートに名前と単価を入れると、ここにチェックが出ます)</span></div>');
       return '<div class="w" data-n="' + esc(n) + '">' +
         '<div class="nm"><span>' + esc(n) + '</span><span class="wt">' + yen(totalOf(a)) + '</span></div>' +
         '<div class="ex" style="font-size:13px;color:#1d7a46;text-align:right">' + exemptText(n) + '</div>' + money + '</div>';
@@ -669,7 +667,7 @@
     fillProcs(r.process);
     $('eDone').checked = !!r.done;
     $('eContent').value = r.content || '';
-    $('eBase').value = r.base; $('eFare').value = r.fare || ''; $('eMaterial').value = r.material || ''; $('eOther').value = r.other || ''; $('eReason').value = r.reason || '';
+    $('eBase').value = r.base; $('eFare').value = r.fare || ''; $('eMaterial').value = r.material || ''; $('eOther').value = r.other || '';
     $('eOtherRow').classList.toggle('hide', !r.other);   // 以前の「追加」の金額があるときだけ
     var had = r.heavyNames ? r.heavyNames.split('、') : [];
     var ms = (D.machines || []).map(function (m) { return m.name; });
@@ -693,7 +691,7 @@
     var same = names.slice().sort().join('、') === (EDIT.heavyNames ? EDIT.heavyNames.split('、') : []).sort().join('、');
     var p = { date: $('eDate').value, type: EDIT.type, site: $('eSite').value, process: $('eProc').value, complete: !!$('eProc').value && $('eDone').checked && !eNoPay(),
       content: $('eContent').value, base: num('eBase'), fare: num('eFare'), material: num('eMaterial'), other: num('eOther'),
-      heavy: same ? EDIT.heavy : names.reduce(function (t, n) { return t + priceOf(n); }, 0), heavyNames: names.join('、'), reason: $('eReason').value,
+      heavy: same ? EDIT.heavy : names.reduce(function (t, n) { return t + priceOf(n); }, 0), heavyNames: names.join('、'), reason: EDIT.reason || '',
       all: $('eAllBox').style.display !== 'none' && $('eAll').checked };
     var btn = this; btn.disabled = true; btn.textContent = '保存中…';
     google.script.run.withSuccessHandler(function (r) {
