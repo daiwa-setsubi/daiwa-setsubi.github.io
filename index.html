@@ -76,6 +76,20 @@
   .picker .si { display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%; text-align:left; font-size:16px; padding:14px 16px; border:0; border-bottom:1px solid #eef0f3; background:#fff; color:var(--text); }
   .picker .si.on { background:#e6edf7; font-weight:700; }
   .picker .none { border:0; border-top:1px solid var(--line); background:#fff; color:var(--navy); font-size:16px; font-weight:700; padding:14px 16px calc(14px + env(safe-area-inset-bottom)); }
+  .chip .x { color:var(--muted); margin-left:6px; }
+  .wi { display:flex; align-items:stretch; border-bottom:1px solid #eef0f3; }
+  .wi .si { border-bottom:0; flex:1; }
+  .wi .ck { display:inline-block; width:22px; height:22px; border:2px solid var(--line); border-radius:6px; margin-right:10px; vertical-align:middle; text-align:center; line-height:18px; font-size:15px; color:#fff; }
+  .wi .si.on .ck { background:var(--navy); border-color:var(--navy); }
+  .wi .co { color:var(--muted); font-size:12px; margin-left:6px; font-weight:400; }
+  .star { border:0; background:#fff; font-size:24px; padding:0 16px; color:#c5cbd3; }
+  .star.on { color:#e8a20c; }
+  .mcs { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .mcs > span { width:52px; font-size:13px; color:var(--muted); align-self:center; }
+  .mch { display:flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:8px; padding:7px 10px; font-size:14px; }
+  .mch input { width:20px; height:20px; }
+  .mch.on { border-color:var(--navy); background:#e6edf7; font-weight:700; }
+  .nopay { font-size:13px; color:#a55200; background:#fff4e6; border-radius:8px; padding:8px 10px; margin-top:8px; }
   .hide { display:none !important; }
 </style>
 </head>
@@ -122,7 +136,8 @@
     <div class="card" id="procCard">
       <label class="t">工程<span class="req">必須</span></label>
       <div class="procs" id="procs"></div>
-      <label class="check"><input type="checkbox" id="complete"> この工程が完了した</label>
+      <label class="check" id="completeBox"><input type="checkbox" id="complete"> この工程が完了した</label>
+      <div class="nopay hide" id="noPayHint">「その他」は工程の記録だけです。支払いには入らず、金額は0円になります。</div>
     </div>
 
     <div class="card">
@@ -132,7 +147,8 @@
 
     <div class="card">
       <label class="t">行った人<span class="req">必須</span></label>
-      <div class="chips" id="chips"></div>
+      <button type="button" id="wPick" class="pick empty">行った人を選ぶ(複数可)</button>
+      <div class="chips" id="chips" style="margin-top:8px"></div>
       <div class="row">
         <input type="text" id="freeName" maxlength="60" placeholder="リストにない人の名前" autocomplete="off">
         <button type="button" class="btn sub" id="freeAdd" style="flex:0 0 auto;padding:9px 16px;font-size:15px">追加</button>
@@ -170,6 +186,15 @@
   <button type="button" id="siteNone" class="none">リストにない現場を入力する</button>
 </div>
 
+<div class="picker" id="wModal">
+  <div class="ph"><b>行った人を選ぶ</b><button type="button" id="wClose">決定</button></div>
+  <div class="pq">
+    <input type="text" id="wQ" placeholder="名前か会社名で検索" autocomplete="off" enterkeyhint="search">
+    <div class="hint" id="wInfo"></div>
+  </div>
+  <div class="items" id="wItems"></div>
+</div>
+
 <div class="modal" id="modal">
   <div class="sheet">
     <div style="font-weight:700;font-size:18px;margin-bottom:10px">この内容で送信しますか?</div>
@@ -190,9 +215,15 @@
     <div class="ef"><span>工程</span><select id="eProc"></select></div>
     <label class="check" id="eDoneBox"><input type="checkbox" id="eDone"> この工程が完了した</label>
     <div class="ef"><span>作業内容</span><textarea id="eContent"></textarea></div>
-    <div class="row"><span>基本</span><input type="number" id="eBase" inputmode="numeric" min="0"></div>
-    <div class="row"><span>追加</span><input type="number" id="eExtra" inputmode="numeric" min="0"></div>
-    <div class="row"><span>理由</span><input type="text" id="eReason" maxlength="100"></div>
+    <div id="eMoney">
+      <div class="row"><span>基本</span><input type="number" id="eBase" inputmode="numeric" min="0"></div>
+      <div class="row"><span>交通費</span><input type="number" id="eFare" inputmode="numeric" min="0"></div>
+      <div class="row"><span>材料</span><input type="number" id="eMaterial" inputmode="numeric" min="0"></div>
+      <div class="mcs" id="eMach"></div>
+      <div class="row" id="eOtherRow"><span>その他</span><input type="number" id="eOther" inputmode="numeric" min="0"></div>
+      <div class="row"><span>メモ</span><input type="text" id="eReason" maxlength="100"></div>
+    </div>
+    <div class="nopay hide" id="eNoPay">「その他」は工程の記録だけです。金額は0円になります。</div>
     <label class="hint" id="eAllBox" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="eAll" checked style="width:20px;height:20px"> 一緒に送った他の人の 作業日・現場・工程・作業内容 もそろえて直す(承認前の人だけ)</label>
     <div style="display:flex;gap:10px;margin-top:16px">
       <button class="btn sub" id="eBack" style="flex:1">やめる</button>
@@ -203,7 +234,7 @@
 
 <script src="api.js"></script>
 <script>
-  var D = null, RECENT = [], EDIT = null;
+  var D = null, RECENT = [], EDIT = null, FAV = [];
   var st = { type: '常用', process: '', sel: [], amounts: {} };
   var OTHER = '__other__';
   var $ = function (id) { return document.getElementById(id); };
@@ -218,10 +249,21 @@
   function subs() { return D.workers.filter(function (w) { return w.kind !== 'staff'; }); }
   // 免税の人だけ、税抜の金額から支払額を出す
   function exemptText(n) {
-    var w = D.workers.filter(function (x) { return x.name === n; })[0], a = st.amounts[n], v = a.base + a.extra;
+    var w = D.workers.filter(function (x) { return x.name === n; })[0], a = st.amounts[n], v = totalOf(a);
     if (!w || !w.exempt || !v) return '';
     // 税抜 × 1.07 ÷ 1.1 を50円単位で切り上げ(Code.gs の exemptPay_ と同じ)
     return '免税の支払額 ' + yen(Math.ceil(v * Math.round((1 + D.exemptTax) * 100000) / 5500000) * 50);
+  }
+  // 請負の「その他」は工程の記録だけ(支払いなし)
+  function noPay() { return st.type === '請負' && st.process === 'その他'; }
+  function priceOf(m) { var x = (D.machines || []).filter(function (y) { return y.name === m; })[0]; return x ? x.price : 0; }
+  function heavyOf(a) { return (a.machines || []).reduce(function (t, m) { return t + priceOf(m); }, 0); }
+  function totalOf(a) { return noPay() ? 0 : a.base + a.fare + a.material + heavyOf(a); }
+  function newAmount(name) { return { base: st.type === '常用' ? baseOf(name) : 0, fare: 0, material: 0, machines: [], reason: '' }; }
+  // 追加の内訳を1行で(最近の入力・確認画面)
+  function addText(r) {
+    return [r.fare ? '交通費 ' + yen(r.fare) : '', r.material ? '材料 ' + yen(r.material) : '', r.heavy ? '重機' + (r.heavyNames ? '(' + r.heavyNames + ')' : '') + ' ' + yen(r.heavy) : '',
+      r.other ? '追加 ' + yen(r.other) : '', r.reason ? r.reason : ''].filter(Boolean).join(' ');
   }
   function baseOf(name) { var w = D.workers.filter(function (x) { return x.name === name; })[0]; return w ? w.base : 0; }
 
@@ -257,14 +299,14 @@
     $('date').value = D.today;
     $('me').innerHTML = '<option value="">選んでください</option>' + staff().map(function (w) { return '<option>' + esc(w.name) + '</option>'; }).join('');
     var saved = store('dezura_me');
-    if (saved && staff().some(function (w) { return w.name === saved; })) { $('me').value = saved; loadRecent(); }
+    if (saved && staff().some(function (w) { return w.name === saved; })) { $('me').value = saved; loadRecent(); loadFav(); }
     renderSites(); renderChips(); renderProcs(); renderWorkers();
   }
 
   $('me').onchange = function () {
     var v = this.value; if (!v) return;
     store('dezura_me', v);
-    loadRecent();
+    loadRecent(); loadFav();
   };
 
   $('typeSeg').onclick = function (e) {
@@ -274,6 +316,7 @@
     st.sel.forEach(function (n) { st.amounts[n].base = st.type === '常用' ? baseOf(n) : 0; });
     renderSites(); renderProcs(); renderWorkers();
   };
+
 
   // ===== 現場えらび(あかさたな順+検索) =====
   var ROWS = [['あ', 'あいうえお'], ['か', 'かきくけこ'], ['さ', 'さしすせそ'], ['た', 'たちつてと'], ['な', 'なにぬねの'],
@@ -358,37 +401,101 @@
       stages = D.defaultStages.map(function (x) { return x.replace(/[①②③④]$/, ''); })
         .filter(function (x, i, a) { return a.indexOf(x) === i; }).concat('その他');
       done = (D.doneJoyo && D.doneJoyo[siteName()]) || {};
+    } else {
+      stages = stages.concat('その他');   // 請負の「その他」は記録だけ。支払いには入らない
     }
     if (stages.indexOf(st.process) < 0) st.process = '';
     $('procs').innerHTML = stages.map(function (p) {
-      return '<button type="button" class="proc' + (st.process === p ? ' on' : '') + '" data-p="' + esc(p) + '">' + esc(p) +
-        (done[p] && p !== 'その他' ? '<small>✓ ' + md(done[p]) + ' 完了済み</small>' : st.type === '常用' ? '' : '<small style="color:#6b7685">未完了</small>') + '</button>';
+      var sub = st.type === '請負' && p === 'その他' ? '<small style="color:#a55200">支払いなし</small>' :
+        done[p] && p !== 'その他' ? '<small>✓ ' + md(done[p]) + ' 完了済み</small>' : st.type === '常用' ? '' : '<small style="color:#6b7685">未完了</small>';
+      return '<button type="button" class="proc' + (st.process === p ? ' on' : '') + '" data-p="' + esc(p) + '">' + esc(p) + sub + '</button>';
     }).join('');
+    $('completeBox').classList.toggle('hide', noPay());
+    $('noPayHint').classList.toggle('hide', !noPay());
+    if (noPay()) $('complete').checked = false;
   }
-  $('procs').onclick = function (e) { var b = e.target.closest('.proc'); if (!b) return; st.process = b.getAttribute('data-p'); renderProcs(); };
+  $('procs').onclick = function (e) { var b = e.target.closest('.proc'); if (!b) return; st.process = b.getAttribute('data-p'); renderProcs(); renderWorkers(); };
 
   function toggleWorker(name, on) {
     var i = st.sel.indexOf(name);
-    if (on && i < 0) { st.sel.push(name); st.amounts[name] = { base: st.type === '常用' ? baseOf(name) : 0, extra: 0, reason: '' }; }
+    if (on && i < 0) { st.sel.push(name); st.amounts[name] = newAmount(name); }
     if (!on && i >= 0) { st.sel.splice(i, 1); delete st.amounts[name]; }
     // リスト順。自由入力の人は最後
     var pos = function (n) { var i = D.workers.findIndex(function (w) { return w.name === n; }); return i < 0 ? 1e6 : i; };
     st.sel.sort(function (a, b) { return pos(a) - pos(b); });
   }
 
+  // 選んだ人だけを並べる(×で外す)
   function renderChips() {
-    var names = subs().map(function (w) { return w.name; });
-    names = names.concat(st.sel.filter(function (n) { return names.indexOf(n) < 0; }));
-    $('chips').innerHTML = names.map(function (n) {
-      return '<button type="button" class="chip' + (st.sel.indexOf(n) >= 0 ? ' on' : '') + '" data-n="' + esc(n) + '">' + esc(n) + '</button>';
+    $('chips').innerHTML = st.sel.map(function (n) {
+      return '<button type="button" class="chip on" data-n="' + esc(n) + '">' + esc(n) + '<span class="x">×</span></button>';
     }).join('');
+    $('wPick').textContent = st.sel.length ? st.sel.length + '人を選択中(タップで追加・変更)' : '行った人を選ぶ(複数可)';
+    $('wPick').classList.toggle('empty', !st.sel.length);
   }
   $('chips').onclick = function (e) {
     var b = e.target.closest('.chip'); if (!b) return;
-    var n = b.getAttribute('data-n');
-    toggleWorker(n, st.sel.indexOf(n) < 0);
+    toggleWorker(b.getAttribute('data-n'), false);
     renderChips(); renderWorkers();
   };
+
+  // ===== 行った人えらび(お気に入りが上) =====
+  function companyOf(n) { var w = D.workers.filter(function (x) { return x.name === n; })[0]; return w ? w.company || '' : ''; }
+  function renderWorkerList() {
+    var q = fold($('wQ').value);
+    var names = subs().map(function (w) { return w.name; });
+    names = names.concat(st.sel.filter(function (n) { return names.indexOf(n) < 0; }));   // リストにない人(自由入力)も出す
+    var hit = function (n) { return !q || (fold(n) + '\n' + fold(companyOf(n))).indexOf(q) >= 0; };
+    var item = function (n) {
+      var on = st.sel.indexOf(n) >= 0, fav = FAV.indexOf(n) >= 0, c = companyOf(n);
+      return '<div class="wi"><button type="button" class="si wsel' + (on ? ' on' : '') + '" data-n="' + esc(n) + '"><span><span class="ck">' + (on ? '✓' : '') + '</span>' + esc(n) +
+        (c ? '<span class="co">' + esc(c) + '</span>' : '') + '</span></button>' +
+        '<button type="button" class="star' + (fav ? ' on' : '') + '" data-fav="' + esc(n) + '" aria-label="お気に入り">' + (fav ? '★' : '☆') + '</button></div>';
+    };
+    var favs = FAV.filter(function (n) { return names.indexOf(n) >= 0 && hit(n); });
+    var rest = names.filter(function (n) { return FAV.indexOf(n) < 0 && hit(n); });
+    $('wItems').innerHTML = (favs.length ? '<div class="gh">★ お気に入り</div>' + favs.map(item).join('') : '') +
+      (rest.length ? '<div class="gh">' + (favs.length ? 'ほかの人' : '全員') + '</div>' + rest.map(item).join('') : '') ||
+      '<div class="loading">見つかりません</div>';
+    $('wInfo').textContent = (st.sel.length ? st.sel.length + '人を選択中。' : '') + '☆を押すとお気に入りになり、上に出ます';
+  }
+  function closeWorkers() { $('wModal').style.display = 'none'; document.body.style.overflow = ''; }
+  $('wPick').onclick = function () {
+    $('wQ').value = '';
+    renderWorkerList();
+    $('wModal').style.display = 'flex'; document.body.style.overflow = 'hidden';
+    $('wItems').scrollTop = 0;
+  };
+  $('wClose').onclick = closeWorkers;
+  $('wQ').oninput = function () { renderWorkerList(); $('wItems').scrollTop = 0; };
+  $('wItems').onclick = function (e) {
+    var s = e.target.closest('.wsel');
+    if (s) {
+      var n = s.getAttribute('data-n');
+      toggleWorker(n, st.sel.indexOf(n) < 0);
+      renderWorkerList(); renderChips(); renderWorkers();
+      return;
+    }
+    var f = e.target.closest('.star'); if (!f) return;
+    var me = $('me').value;
+    if (!me) { alert('お気に入りは、先に「あなたの名前」を選んでから使えます'); return; }
+    var w = f.getAttribute('data-fav'), on = FAV.indexOf(w) < 0, before = FAV.slice();
+    FAV = on ? FAV.concat(w) : FAV.filter(function (x) { return x !== w; });
+    renderWorkerList();
+    google.script.run.withSuccessHandler(function (list) {
+      if ($('me').value === me) { FAV = list; if ($('wModal').style.display === 'flex') renderWorkerList(); }
+    }).withFailureHandler(function (err) {
+      FAV = before; renderWorkerList(); alert(err.message || String(err));
+    }).setMyFavorite(CODE, me, w, on);
+  };
+  function loadFav() {
+    var me = $('me').value; FAV = []; if (!me) return;
+    google.script.run.withSuccessHandler(function (list) {
+      if ($('me').value !== me) return;
+      FAV = list || [];
+      if ($('wModal').style.display === 'flex') renderWorkerList();
+    }).withFailureHandler(function () {}).getMyFavorites(CODE, me);
+  }
 
   // 自由入力:「、」で区切れば複数人をまとめて追加できる
   function addFree() {
@@ -405,41 +512,48 @@
   };
 
   function renderWorkers() {
+    var np = noPay(), ms = D.machines || [];
     $('wlist').innerHTML = st.sel.map(function (n) {
       var a = st.amounts[n];
-      return '<div class="w" data-n="' + esc(n) + '">' +
-        '<div class="nm"><span>' + esc(n) + '</span><span class="wt">' + yen(a.base + a.extra) + '</span></div>' +
-        '<div class="ex" style="font-size:13px;color:#1d7a46;text-align:right">' + exemptText(n) + '</div>' +
+      var money = np ? '<div class="nopay">支払いなし(工程の記録だけ)</div>' :
         '<div class="row"><span>' + (st.type === '常用' ? '基本' : '金額') + '</span><input type="number" inputmode="numeric" data-k="base" value="' + a.base + '"></div>' +
-        '<div class="row"><span>追加</span><input type="number" inputmode="numeric" data-k="extra" value="' + (a.extra || '') + '" placeholder="0"></div>' +
-        '<div class="plus"><button type="button" data-add="1000">+1,000</button><button type="button" data-add="3000">+3,000</button><button type="button" data-add="5000">+5,000</button><button type="button" class="clr" data-add="0">クリア</button></div>' +
-        '<div class="row' + (a.extra ? '' : ' hide') + '" data-reason><span>理由</span><input type="text" data-k="reason" value="' + esc(a.reason) + '" placeholder="例:残業、遠方、重作業"></div>' +
-        '</div>';
-    }).join('') + (st.sel.length ? '' : '<div class="hint">名前をタップして選んでください(複数可)</div>') +
-      (st.type === '請負' && st.sel.length ? '<div class="hint">請負は工程完了で台帳に支払いが載ります。日ごとの金額は必要なときだけ入れてください。</div>' : '');
+        '<div class="row"><span>交通費</span><input type="number" inputmode="numeric" min="0" data-k="fare" value="' + (a.fare || '') + '" placeholder="0"></div>' +
+        '<div class="row"><span>材料</span><input type="number" inputmode="numeric" min="0" data-k="material" value="' + (a.material || '') + '" placeholder="0"></div>' +
+        (ms.length ? '<div class="mcs"><span>重機</span>' + ms.map(function (m) {
+          var on = a.machines.indexOf(m.name) >= 0;
+          return '<label class="mch' + (on ? ' on' : '') + '"><input type="checkbox" data-m="' + esc(m.name) + '"' + (on ? ' checked' : '') + '>' + esc(m.name) + ' ' + yen(m.price) + '</label>';
+        }).join('') + '</div>' : '') +
+        '<div class="row"><span>メモ</span><input type="text" data-k="reason" value="' + esc(a.reason) + '" placeholder="交通費・材料の内容など(なくても可)"></div>';
+      return '<div class="w" data-n="' + esc(n) + '">' +
+        '<div class="nm"><span>' + esc(n) + '</span><span class="wt">' + yen(totalOf(a)) + '</span></div>' +
+        '<div class="ex" style="font-size:13px;color:#1d7a46;text-align:right">' + exemptText(n) + '</div>' + money + '</div>';
+    }).join('') + (st.sel.length ? '' : '<div class="hint">「行った人を選ぶ」から選んでください(複数可)</div>') +
+      (st.type === '請負' && st.sel.length && !np ? '<div class="hint">請負は工程完了で台帳に支払いが載ります。日ごとの金額は必要なときだけ入れてください。</div>' : '');
     updateTotal();
   }
 
+  function refreshBox(box, n) {
+    box.querySelector('.wt').textContent = yen(totalOf(st.amounts[n]));
+    box.querySelector('.ex').textContent = exemptText(n);
+    updateTotal();
+  }
   $('wlist').addEventListener('input', function (e) {
     var box = e.target.closest('.w'); if (!box) return;
     var n = box.getAttribute('data-n'), k = e.target.getAttribute('data-k'); if (!k) return;
-    st.amounts[n][k] = k === 'reason' ? e.target.value : (Number(e.target.value) || 0);
-    if (k === 'extra') box.querySelector('[data-reason]').classList.toggle('hide', !st.amounts[n].extra);
-    box.querySelector('.wt').textContent = yen(st.amounts[n].base + st.amounts[n].extra);
-    box.querySelector('.ex').textContent = exemptText(n);
-    updateTotal();
+    st.amounts[n][k] = k === 'reason' ? e.target.value : Math.max(0, Number(e.target.value) || 0);
+    refreshBox(box, n);
   });
-  $('wlist').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-add]'); if (!b) return;
-    var box = b.closest('.w'), n = box.getAttribute('data-n'), add = Number(b.getAttribute('data-add'));
-    st.amounts[n].extra = add === 0 ? 0 : (st.amounts[n].extra || 0) + add;
-    if (add === 0) st.amounts[n].reason = '';
-    renderWorkers();
-    if (add) { var r = $('wlist').querySelector('.w[data-n="' + CSS.escape(n) + '"] [data-k=reason]'); if (r && !r.value) r.focus(); }
+  $('wlist').addEventListener('change', function (e) {
+    var m = e.target.getAttribute('data-m'); if (m === null) return;
+    var box = e.target.closest('.w'), n = box.getAttribute('data-n'), a = st.amounts[n];
+    a.machines = a.machines.filter(function (x) { return x !== m; });
+    if (e.target.checked) a.machines.push(m);
+    e.target.closest('.mch').classList.toggle('on', e.target.checked);
+    refreshBox(box, n);
   });
 
   function updateTotal() {
-    var t = st.sel.reduce(function (s, n) { return s + st.amounts[n].base + st.amounts[n].extra; }, 0);
+    var t = st.sel.reduce(function (s, n) { return s + totalOf(st.amounts[n]); }, 0);
     $('total').textContent = yen(t);
   }
 
@@ -447,16 +561,18 @@
     var p = {
       inputBy: $('me').value, date: $('date').value, type: st.type, site: siteName(),
       content: $('content').value.trim(), process: st.process,
-      complete: $('complete').checked,
-      workers: st.sel.map(function (n) { var a = st.amounts[n]; return { name: n, base: a.base, extra: a.extra, reason: a.extra ? a.reason : '' }; })
+      complete: $('complete').checked && !noPay(),
+      workers: st.sel.map(function (n) {
+        var a = st.amounts[n];
+        return noPay() ? { name: n, base: 0, fare: 0, material: 0, machines: [], reason: '' } :
+          { name: n, base: a.base, fare: a.fare, material: a.material, machines: a.machines.slice(), reason: a.reason.trim() };
+      })
     };
     if (!p.inputBy) throw new Error('あなたの名前を選んでください');
     if (!p.date) throw new Error('作業日を入れてください');
     if (!p.site) throw new Error('現場を選んでください');
     if (!p.process) throw new Error('工程を選んでください');
     if (!p.workers.length) throw new Error('行った人を選んでください');
-    var noReason = p.workers.filter(function (w) { return w.extra && !String(w.reason).trim(); });
-    if (noReason.length) throw new Error(noReason[0].name + ' さんの追加の理由を入れてください');
     return p;
   }
 
@@ -469,7 +585,9 @@
     if (p.content) h += kv('作業内容', p.content);
     p.workers.forEach(function (w) {
       var ex = exemptText(w.name);
-      h += kv(w.name, yen(w.base) + (w.extra ? ' + ' + yen(w.extra) + '<br><span style="font-size:12px;color:#6b7685">' + esc(w.reason) + '</span>' : '') + (ex ? '<br><span style="font-size:12px;color:#1d7a46">' + ex + '</span>' : ''), true);
+      var a = st.amounts[w.name], add = noPay() ? '' : addText({ fare: w.fare, material: w.material, heavy: heavyOf(a), heavyNames: w.machines.join('、'), reason: w.reason });
+      h += kv(w.name, (noPay() ? '支払いなし' : yen(totalOf(a)) + (add ? '<br><span style="font-size:12px;color:#6b7685">基本 ' + yen(w.base) + ' ' + esc(add) + '</span>' : '')) +
+        (ex ? '<br><span style="font-size:12px;color:#1d7a46">' + ex + '</span>' : ''), true);
     });
     h += kv('合計', '<b>' + $('total').textContent + '</b>', true);
     $('confirmBody').innerHTML = h;
@@ -499,7 +617,7 @@
   $('again').onclick = function () {
     $('doneView').classList.add('hide'); $('formView').classList.remove('hide'); $('bar').classList.remove('hide');
     $('content').value = ''; $('complete').checked = false; st.process = '';
-    st.sel.forEach(function (n) { st.amounts[n].extra = 0; st.amounts[n].reason = ''; });
+    st.sel.forEach(function (n) { var a = st.amounts[n]; a.fare = 0; a.material = 0; a.machines = []; a.reason = ''; });
     renderProcs(); renderWorkers(); loadRecent();
   };
 
@@ -513,7 +631,7 @@
         return '<div class="it">' + (r.editable ? '<button type="button" class="edbtn" data-i="' + i + '">修正</button>' : '') +
           '<span class="tag' + (r.type === '請負' ? ' k' : '') + '">' + esc(r.type) + '</span>' + apv + md(r.date) + ' ' + esc(r.site) + ' / ' + esc(r.worker) +
           ' <b style="float:right">' + yen(r.total) + '</b>' +
-          '<div class="s">' + (r.process ? esc(r.process) + (r.done ? ' 完了' : '') + ' ' : '') + (r.extra ? '追加 ' + yen(r.extra) + ' ' + esc(r.reason) : '') + '</div></div>';
+          '<div class="s">' + (r.process ? esc(r.process) + (r.done ? ' 完了' : '') + ' ' : '') + esc(addText(r)) + '</div></div>';
       }).join('');
     }).withFailureHandler(function () {}).getMyRecent(CODE, me);
   }
@@ -523,14 +641,20 @@
     var s = D.sites.filter(function (x) { return x.name === site; })[0];
     if (type === '常用') return D.defaultStages.map(function (x) { return x.replace(/[①②③④]$/, ''); })
       .filter(function (x, i, a) { return a.indexOf(x) === i; }).concat('その他');
-    return (s && s.stages && s.stages.length) ? s.stages : D.defaultStages;
+    return ((s && s.stages && s.stages.length) ? s.stages : D.defaultStages).concat('その他');
+  }
+  function eNoPay() { return EDIT.type === '請負' && $('eProc').value === 'その他'; }
+  function eView() {
+    var np = eNoPay();
+    $('eDoneBox').style.display = $('eProc').value && !np ? '' : 'none';
+    $('eMoney').classList.toggle('hide', np); $('eNoPay').classList.toggle('hide', !np);
   }
   function fillProcs(keep) {
     var list = editStages(EDIT.type, $('eSite').value);
     if (keep && list.indexOf(keep) < 0) list = [keep].concat(list);
     $('eProc').innerHTML = (EDIT.type === '常用' ? '<option value="">(なし)</option>' : '') + list.map(function (p) { return '<option>' + esc(p) + '</option>'; }).join('');
     $('eProc').value = keep && list.indexOf(keep) >= 0 ? keep : (EDIT.type === '常用' ? '' : list[0]);
-    $('eDoneBox').style.display = $('eProc').value ? '' : 'none';
+    eView();
   }
   $('recent').onclick = function (e) {
     var b = e.target.closest('.edbtn'); if (!b) return;
@@ -545,19 +669,32 @@
     fillProcs(r.process);
     $('eDone').checked = !!r.done;
     $('eContent').value = r.content || '';
-    $('eBase').value = r.base; $('eExtra').value = r.extra; $('eReason').value = r.reason || '';
+    $('eBase').value = r.base; $('eFare').value = r.fare || ''; $('eMaterial').value = r.material || ''; $('eOther').value = r.other || ''; $('eReason').value = r.reason || '';
+    $('eOtherRow').classList.toggle('hide', !r.other);   // 以前の「追加」の金額があるときだけ
+    var had = r.heavyNames ? r.heavyNames.split('、') : [];
+    var ms = (D.machines || []).map(function (m) { return m.name; });
+    had.forEach(function (n) { if (ms.indexOf(n) < 0) ms.push(n); });
+    $('eMach').innerHTML = ms.length ? '<span>重機</span>' + ms.map(function (n) {
+      var on = had.indexOf(n) >= 0;
+      return '<label class="mch' + (on ? ' on' : '') + '"><input type="checkbox" data-em="' + esc(n) + '"' + (on ? ' checked' : '') + '>' + esc(n) + ' ' + yen(priceOf(n)) + '</label>';
+    }).join('') : '';
+    eView();
     $('eAllBox').style.display = RECENT.some(function (x) { return x !== r && x.id.replace(/-\d+$/, '') === r.id.replace(/-\d+$/, ''); }) ? 'flex' : 'none';
     $('editModal').style.display = 'flex';
   };
   $('eSite').onchange = function () { fillProcs($('eProc').value); };
-  $('eProc').onchange = function () { $('eDoneBox').style.display = this.value ? '' : 'none'; };
+  $('eProc').onchange = eView;
+  $('eMach').onchange = function (e) { var l = e.target.closest('.mch'); if (l) l.classList.toggle('on', e.target.checked); };
   $('eBack').onclick = function () { $('editModal').style.display = 'none'; };
   $('eSave').onclick = function () {
-    var extra = Math.max(0, Math.round(Number($('eExtra').value) || 0));
-    var p = { date: $('eDate').value, type: EDIT.type, site: $('eSite').value, process: $('eProc').value, complete: !!$('eProc').value && $('eDone').checked,
-      content: $('eContent').value, base: Math.max(0, Math.round(Number($('eBase').value) || 0)), extra: extra, reason: $('eReason').value,
+    var num = function (id) { return Math.max(0, Math.round(Number($(id).value) || 0)); };
+    var names = Array.prototype.map.call($('eMach').querySelectorAll('input:checked'), function (x) { return x.getAttribute('data-em'); });
+    // 重機の選び方が変わらなければ、入力したときの金額のまま。変えたら今の単価で計算する
+    var same = names.slice().sort().join('、') === (EDIT.heavyNames ? EDIT.heavyNames.split('、') : []).sort().join('、');
+    var p = { date: $('eDate').value, type: EDIT.type, site: $('eSite').value, process: $('eProc').value, complete: !!$('eProc').value && $('eDone').checked && !eNoPay(),
+      content: $('eContent').value, base: num('eBase'), fare: num('eFare'), material: num('eMaterial'), other: num('eOther'),
+      heavy: same ? EDIT.heavy : names.reduce(function (t, n) { return t + priceOf(n); }, 0), heavyNames: names.join('、'), reason: $('eReason').value,
       all: $('eAllBox').style.display !== 'none' && $('eAll').checked };
-    if (extra && !p.reason.trim()) { alert('追加の理由を入れてください'); return; }
     var btn = this; btn.disabled = true; btn.textContent = '保存中…';
     google.script.run.withSuccessHandler(function (r) {
       btn.disabled = false; btn.textContent = '修正を保存';

@@ -188,8 +188,13 @@
     <label for="eContent">作業内容</label><input id="eContent">
     <label for="eWorker">作業者</label><input id="eWorker" list="dlWorkers" autocomplete="off">
     <label for="eBase">基本</label><input type="number" id="eBase">
-    <label for="eExtra">追加</label><input type="number" id="eExtra">
-    <label for="eReason">追加理由</label><input id="eReason">
+    <label for="eFare">交通費</label><input type="number" id="eFare" min="0">
+    <label for="eMaterial">材料</label><input type="number" id="eMaterial" min="0">
+    <label for="eHeavy">重機</label><input type="number" id="eHeavy" min="0">
+    <label for="eHeavyNames">重機の内容</label><input id="eHeavyNames" placeholder="例:ユンボ、ダンプ">
+    <label for="eOther" class="eOtherRow">その他追加</label><input type="number" id="eOther" class="eOtherRow" min="0">
+    <label for="eReason">追加のメモ</label><input id="eReason">
+    <span></span><span class="hint" id="eNoPay">請負の「その他」は工程の記録だけです。金額は0円になり、支払いには入りません。</span>
   </div>
   <p id="eAllRow" style="margin:14px 0 0"><label><input type="checkbox" id="eAll"> <span id="eAllText"></span></label></p>
   <div class="acts"><button class="sbtn" id="eCancel">やめる</button><button class="btn sm" id="eSave">保存</button></div>
@@ -302,14 +307,14 @@
     if (!rows.length) { $('listTable').innerHTML = '<tr><td class="empty">この条件の入力はありません</td></tr>'; return; }
     var tb = 0, te = 0, tx = 0;
     $('listTable').innerHTML = '<thead><tr>' + (need ? '<th><input type="checkbox" id="chkAll" title="表示中をすべて選ぶ"></th>' : '') +
-      '<th>作業日</th><th>種別</th><th>現場</th><th>作業者</th><th>作業内容</th><th>工程</th><th class="n">基本</th><th class="n">追加</th><th>追加理由</th><th class="n">合計</th><th class="n">免税の支払額</th><th>入力者</th>' +
+      '<th>作業日</th><th>種別</th><th>現場</th><th>作業者</th><th>作業内容</th><th>工程</th><th class="n">基本</th><th class="n">追加</th><th>追加の内訳</th><th class="n">合計</th><th class="n">免税の支払額</th><th>入力者</th>' +
       (need ? '<th>承認</th>' : '') + '<th></th></tr></thead><tbody>' +
       rows.map(function (r) {
         tb += r.base; te += r.extra; tx += r.exemptPay;
         return '<tr>' + (need ? '<td><input type="checkbox" class="rchk" data-id="' + esc(r.id) + '"' + (LISTSEL[r.id] ? ' checked' : '') + '></td>' : '') +
           '<td>' + md(r.date) + '</td><td><span class="tag' + (r.type === '請負' ? ' k' : '') + '">' + esc(r.type) + '</span></td><td>' + esc(r.site) + '</td><td>' + esc(r.worker) + '</td>' +
           '<td class="wrap">' + esc(r.content) + '</td><td>' + (r.process ? esc(r.process) + (r.done ? ' <span class="tag ok">完了</span>' : '') : '') + '</td>' +
-          '<td class="n">' + yen(r.base) + '</td><td class="n">' + (r.extra ? '<span class="plus">+' + yen(r.extra) + '</span>' : '') + '</td><td class="wrap">' + esc(r.reason) + '</td>' +
+          '<td class="n">' + yen(r.base) + '</td><td class="n">' + (r.extra ? '<span class="plus">+' + yen(r.extra) + '</span>' : '') + '</td><td class="wrap">' + esc(addText(r)) + '</td>' +
           '<td class="n"><b>' + yen(r.total) + '</b></td><td class="n">' + (r.exemptPay ? yen(r.exemptPay) : '—') + '</td><td class="hint">' + esc(r.inputBy) + '</td>' +
           (need ? '<td>' + (r.approved ? '<span class="tag ok">承認済み</span>' : '<button class="apvbtn" data-id="' + esc(r.id) + '">承認</button>') + '</td>' : '') +
           '<td><button class="edit" data-id="' + esc(r.id) + '">修正</button><button class="del" data-id="' + esc(r.id) + '">取消</button></td></tr>';
@@ -354,13 +359,18 @@
   };
 
   /* ---------- 入力の修正 ---------- */
+  /** 追加の内訳を1行で */
+  function addText(r) {
+    return [r.fare ? '交通費 ' + yen(r.fare) : '', r.material ? '材料 ' + yen(r.material) : '', r.heavy ? '重機' + (r.heavyNames ? '(' + r.heavyNames + ')' : '') + ' ' + yen(r.heavy) : '',
+      r.other ? 'その他 ' + yen(r.other) : '', r.reason ? '/ ' + r.reason : ''].filter(Boolean).join(' ');
+  }
   var EDIT = null;
   function mates(id) { var g = id.replace(/-\d+$/, ''); return DATA.records.filter(function (r) { return r.id !== id && r.id.replace(/-\d+$/, '') === g; }); }
   function opts(list) { return list.map(function (n) { return '<option value="' + esc(n) + '">'; }).join(''); }
   function fillProc(keep) {
     var o = DATA.options, t = $('eType').value, s = o.sites.filter(function (x) { return x.name === $('eSite').value.trim(); })[0];
     // 入力画面と同じ選択肢。今の値がそこに無くても残す
-    var list = t === '請負' ? (s ? s.stages : o.stages).slice() : o.stages.map(function (x) { return x.replace(/[①②③④]$/, ''); }).concat('その他');
+    var list = t === '請負' ? (s ? s.stages : o.stages).concat('その他') : o.stages.map(function (x) { return x.replace(/[①②③④]$/, ''); }).concat('その他');
     if (EDIT.process && t === EDIT.type && $('eSite').value.trim() === EDIT.site) list.push(EDIT.process);
     list = list.filter(function (x, i) { return list.indexOf(x) === i; });
     $('eProc').innerHTML = '<option value="">選んでください</option>' + list.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
@@ -371,22 +381,34 @@
     $('dlSites').innerHTML = opts(DATA.options.sites.map(function (s) { return s.name; }));
     $('dlWorkers').innerHTML = opts(DATA.options.workers);
     $('eDate').value = r.date; $('eType').value = r.type; $('eSite').value = r.site; $('eContent').value = r.content;
-    $('eWorker').value = r.worker; $('eBase').value = r.base; $('eExtra').value = r.extra || ''; $('eReason').value = r.reason;
+    $('eWorker').value = r.worker; $('eBase').value = r.base; $('eReason').value = r.reason;
+    $('eFare').value = r.fare || ''; $('eMaterial').value = r.material || ''; $('eHeavy').value = r.heavy || ''; $('eHeavyNames').value = r.heavyNames || ''; $('eOther').value = r.other || '';
+    Array.prototype.forEach.call(document.querySelectorAll('.eOtherRow'), function (x) { x.classList.toggle('hide', !r.other); });
     $('eDone').checked = r.done; $('eErr').style.display = 'none';
     fillProc(r.process);
+    noPayView();
     $('eAll').checked = m.length > 0;
     $('eAllRow').classList.toggle('hide', !m.length);
     $('eAllText').textContent = '一緒に入力された ' + m.map(function (x) { return x.worker; }).join('、') + ' も、作業日から作業内容までを同じ内容に直す';
     $('editDlg').style.display = 'flex';
   }
-  $('eType').onchange = $('eSite').onchange = function () { fillProc($('eProc').value); };
+  /** 請負の「その他」は金額を入れさせない */
+  function noPayView() {
+    var np = $('eType').value === '請負' && $('eProc').value === 'その他';
+    ['eBase', 'eFare', 'eMaterial', 'eHeavy', 'eHeavyNames', 'eOther', 'eReason'].forEach(function (id) { $(id).disabled = np; });
+    $('eDone').disabled = np; if (np) $('eDone').checked = false;
+    $('eNoPay').classList.toggle('hide', !np);
+  }
+  $('eType').onchange = $('eSite').onchange = function () { fillProc($('eProc').value); noPayView(); };
+  $('eProc').onchange = noPayView;
   $('eCancel').onclick = function () { $('editDlg').style.display = 'none'; };
   $('eSave').onclick = function () {
     var b = this; b.disabled = true; b.textContent = '保存中…';
     var end = function () { b.disabled = false; b.textContent = '保存'; };
     run('adminUpdate', [PIN, EDIT.id, {
       date: $('eDate').value, type: $('eType').value, site: $('eSite').value, process: $('eProc').value, complete: $('eDone').checked, content: $('eContent').value,
-      worker: $('eWorker').value, base: $('eBase').value, extra: $('eExtra').value, reason: $('eReason').value, all: $('eAll').checked
+      worker: $('eWorker').value, base: $('eBase').value, fare: $('eFare').value, material: $('eMaterial').value, heavy: $('eHeavy').value,
+      heavyNames: $('eHeavyNames').value, other: $('eOther').value, reason: $('eReason').value, all: $('eAll').checked
     }], function (r) {
       end(); $('editDlg').style.display = 'none';
       var moved = r.closing !== DATA.closing;
