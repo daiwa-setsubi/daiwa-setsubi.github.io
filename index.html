@@ -243,7 +243,7 @@
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
   function showErr(e) { var el = $('err'); el.textContent = (e && e.message) ? e.message : String(e); el.style.display = 'block'; window.scrollTo(0, 0); }
   function clearErr() { $('err').style.display = 'none'; }
-  // 「あなたの名前」は自社(大和設備)の人だけ。「行った人」はそれ以外(所属会社が空欄の人も含む)
+  // 「あなたの名前」は自社(大和設備)の人だけ。「行った人」は全員(下請けが先、自社の人は後ろにまとめる)
   function staff() { return D.workers.filter(function (w) { return w.kind === 'staff'; }); }
   function subs() { return D.workers.filter(function (w) { return w.kind !== 'staff'; }); }
   // 免税の人だけ、税抜の金額から支払額を出す
@@ -442,8 +442,9 @@
   function companyOf(n) { var w = D.workers.filter(function (x) { return x.name === n; })[0]; return w ? w.company || '' : ''; }
   function renderWorkerList() {
     var q = fold($('wQ').value);
+    var own = staff().map(function (w) { return w.name; });
     var names = subs().map(function (w) { return w.name; });
-    names = names.concat(st.sel.filter(function (n) { return names.indexOf(n) < 0; }));   // リストにない人(自由入力)も出す
+    names = names.concat(st.sel.filter(function (n) { return names.indexOf(n) < 0 && own.indexOf(n) < 0; }));   // リストにない人(自由入力)も出す
     var hit = function (n) { return !q || (fold(n) + '\n' + fold(companyOf(n))).indexOf(q) >= 0; };
     var item = function (n) {
       var on = st.sel.indexOf(n) >= 0, fav = FAV.indexOf(n) >= 0, c = companyOf(n);
@@ -452,9 +453,12 @@
         '<button type="button" class="star' + (fav ? ' on' : '') + '" data-fav="' + esc(n) + '" aria-label="お気に入り">' + (fav ? '★' : '☆') + '</button></div>';
     };
     var favs = FAV.filter(function (n) { return names.indexOf(n) >= 0 && hit(n); });
+    favs = favs.concat(FAV.filter(function (n) { return own.indexOf(n) >= 0 && favs.indexOf(n) < 0 && hit(n); }));
     var rest = names.filter(function (n) { return FAV.indexOf(n) < 0 && hit(n); });
+    var mine = own.filter(function (n) { return FAV.indexOf(n) < 0 && hit(n); });
     $('wItems').innerHTML = (favs.length ? '<div class="gh">★ お気に入り</div>' + favs.map(item).join('') : '') +
-      (rest.length ? '<div class="gh">' + (favs.length ? 'ほかの人' : '全員') + '</div>' + rest.map(item).join('') : '') ||
+      (rest.length ? '<div class="gh">' + (favs.length ? 'ほかの人' : '下請け・ほかの会社') + '</div>' + rest.map(item).join('') : '') +
+      (mine.length ? '<div class="gh">大和設備</div>' + mine.map(item).join('') : '') ||
       '<div class="loading">見つかりません</div>';
     $('wInfo').textContent = (st.sel.length ? st.sel.length + '人を選択中。' : '') + '☆を押すとお気に入りになり、上に出ます';
   }
