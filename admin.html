@@ -143,8 +143,9 @@
     </section>
 
     <section id="t-company" class="hide">
+      <div class="filters"><button class="btn sm" data-rep="company">全社の月報を出力</button></div>
       <div class="panel"><table id="companyTable"></table></div>
-      <p class="hint">「作業者」シートの「所属会社」でまとめています(空欄の人は自社、名前を自由入力した人は未登録)。金額は日々の入力の合計です。請負の工程ごとの支払い(台帳)は現場単位のため含みません。</p>
+      <p class="hint">「作業者」シートの「所属会社」でまとめています(空欄の人は自社、名前を自由入力した人は未登録)。金額は日々の入力の合計です。請負の工程ごとの支払い(台帳)は現場単位のため含みません。「月報」は会社ごとに1枚で、日付ごとに作業内容と行った人の名前が並びます(同じ日・同じ現場・同じ作業内容は1行にまとめます)。</p>
     </section>
 
     <section id="t-pay" class="hide">
@@ -519,15 +520,15 @@
     if (!order.length) { $('companyTable').innerHTML = '<tr><td class="empty">この締めの入力はありません</td></tr>'; return; }
     var need = DATA.needApproval, t = { count: 0, ok: 0, ex: 0, wait: 0, waitN: 0 };
     $('companyTable').innerHTML = '<thead><tr><th>会社</th><th class="n">延べ人数</th><th>内訳</th><th class="n">' + (need ? '支払予定額(承認済み)' : '金額') + '</th><th class="n">免税の支払額</th>' +
-      (need ? '<th class="n">未承認の金額</th><th>未承認</th>' : '') + '</tr></thead><tbody>' +
+      (need ? '<th class="n">未承認の金額</th><th>未承認</th>' : '') + '<th></th></tr></thead><tbody>' +
       order.map(function (c) {
         var m = map[c];
         t.count += m.count; t.ok += m.ok; t.ex += m.ex; t.wait += m.wait; t.waitN += m.waitN;
         var detail = Object.keys(m.people).map(function (n) { return esc(n) + ' ' + m.people[n] + '人'; }).join(' / ');
         return '<tr><td><b>' + esc(c) + '</b></td><td class="n">' + m.count + '人</td><td class="wrap hint">' + detail + '</td><td class="n"><b>¥' + yen(m.ok) + '</b></td><td class="n">' + (m.ex ? '¥' + yen(m.ex) : '—') + '</td>' +
-          (need ? '<td class="n">' + (m.wait ? '¥' + yen(m.wait) : '—') + '</td><td>' + (m.waitN ? '<span class="tag wait">' + m.waitN + '件</span>' : '—') + '</td>' : '') + '</tr>';
+          (need ? '<td class="n">' + (m.wait ? '¥' + yen(m.wait) : '—') + '</td><td>' + (m.waitN ? '<span class="tag wait">' + m.waitN + '件</span>' : '—') + '</td>' : '') + repBtn('company', c) + '</tr>';
       }).join('') +
-      '<tr class="foot"><td>合計</td><td class="n">' + t.count + '人</td><td></td><td class="n">¥' + yen(t.ok) + '</td><td class="n">' + (t.ex ? '¥' + yen(t.ex) : '—') + '</td>' + (need ? '<td class="n">¥' + yen(t.wait) + '</td><td>' + t.waitN + '件</td>' : '') + '</tr></tbody>';
+      '<tr class="foot"><td>合計</td><td class="n">' + t.count + '人</td><td></td><td class="n">¥' + yen(t.ok) + '</td><td class="n">' + (t.ex ? '¥' + yen(t.ex) : '—') + '</td>' + (need ? '<td class="n">¥' + yen(t.wait) + '</td><td>' + t.waitN + '件</td>' : '') + '<td></td></tr></tbody>';
   }
 
   /* ---------- 支払い通知用テキスト ---------- */
