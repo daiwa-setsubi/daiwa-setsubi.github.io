@@ -169,7 +169,7 @@
     <section id="t-excel" class="hide">
       <div class="panel" style="padding:20px">
         <div style="font-weight:700;font-size:16px;margin-bottom:6px">明細と外注発注台帳をExcelで出力</div>
-        <p class="hint" style="margin-top:0">1枚目の「明細」シートに、選んでいる締めの入力を「明細」画面と同じ列で全部出します。2枚目の「外注発注台帳」シートには、期間内に完了した工程の支払いを原本と同じ形(1現場4行、1〜4回目の支払い)で出します。ファイルはGoogleドライブの出力フォルダにも保存されます。</p>
+        <p class="hint" style="margin-top:0">最初の「明細 (日付)」シートは、選んでいる締めの入力をカレンダー形式(1週間で1シート、施工業者ごとに日付ごとの現場・作業内容と金額)で出します。その後ろの「明細(一覧)」シートは「明細」画面と同じ列の一覧、最後の「外注発注台帳」シートは、期間内に完了した工程の支払いを原本と同じ形(1現場4行、1〜4回目の支払い。現場名の右に「現場」シートの請負業者)で出します。ファイルはGoogleドライブの出力フォルダにも保存されます。</p>
         <button class="btn" id="exportBtn">Excelを作る</button>
         <div id="exportResult" style="margin-top:14px"></div>
       </div>
@@ -314,7 +314,7 @@
         tb += r.base; te += r.extra; tx += r.exemptPay;
         return '<tr>' + (need ? '<td><input type="checkbox" class="rchk" data-id="' + esc(r.id) + '"' + (LISTSEL[r.id] ? ' checked' : '') + '></td>' : '') +
           '<td>' + md(r.date) + '</td><td><span class="tag' + (r.type === '請負' ? ' k' : '') + '">' + esc(r.type) + '</span></td><td>' + esc(r.site) + '</td><td>' + esc(r.worker) + '</td>' +
-          '<td class="wrap">' + esc(r.content) + '</td><td>' + (r.process ? esc(r.process) + (r.done ? ' <span class="tag ok">完了</span>' : '') : '') + '</td>' +
+          '<td class="wrap">' + esc(r.content) + (r.cutFor ? ' <span class="tag k">応援・' + esc(r.cutFor) + 'さん分 減発注</span>' : '') + '</td><td>' + (r.process ? esc(r.process) + (r.done ? ' <span class="tag ok">完了</span>' : '') : '') + '</td>' +
           '<td class="n">' + yen(r.base) + '</td><td class="n">' + (r.extra ? '<span class="plus">+' + yen(r.extra) + '</span>' : '') + '</td><td class="wrap">' + esc(addText(r)) + '</td>' +
           '<td class="n"><b>' + yen(r.total) + '</b></td><td class="n">' + (r.exemptPay ? yen(r.exemptPay) : '—') + '</td><td class="hint">' + esc(r.inputBy) + '</td>' +
           (need ? '<td>' + (r.approved ? '<span class="tag ok">承認済み</span>' : '<button class="apvbtn" data-id="' + esc(r.id) + '">承認</button>') + '</td>' : '') +
@@ -466,7 +466,7 @@
             '<div class="a">¥' + yen(p.amount) + '</div>' + (p.exempt ? '<div class="d">免税 支払額 ¥' + yen(p.pay) + '</div>' : p.mixed ? '<div class="d">免税と課税の人が混在(消費税10%で計算)</div>' : '') + '<div class="d">' + state + '</div></td>';
         }).join('');
         for (var j = s.processes.length; j < max; j++) cells += '<td></td>';
-        return '<tr><td>' + esc(s.name) + (s.active ? '' : ' <span class="hint">(無効)</span>') + '</td><td><span class="tag' + (s.status === '施工中' ? ' ok' : '') + '">' + esc(s.status) + '</span></td><td class="n">' + yen(s.contract) + '</td>' + cells +
+        return '<tr><td>' + esc(s.name) + (s.active ? '' : ' <span class="hint">(無効)</span>') + (s.contractor ? '<div class="hint">請負業者:' + esc(s.contractor) + '</div>' : '') + '</td><td><span class="tag' + (s.status === '施工中' ? ' ok' : '') + '">' + esc(s.status) + '</span></td><td class="n">' + yen(s.contract) + '</td>' + cells +
           '<td>' + n + ' / ' + s.processes.length + '</td></tr>';
       }).join('') + '</tbody>';
   }

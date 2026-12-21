@@ -145,6 +145,15 @@
       <div class="nopay hide" id="noPayHint">「その他」は工程の記録だけです。支払いには入らず、金額は0円になります。</div>
     </div>
 
+    <div class="card hide" id="cutCard">
+      <label class="check" style="margin-top:0"><input type="checkbox" id="cut"> 請負の現場に応援で入った(減発注あり)</label>
+      <div id="cutBox" class="hide" style="margin-top:10px">
+        <label class="t" for="cutFor">減発注になる請負の職人<span class="req">必須</span></label>
+        <select id="cutFor"></select>
+        <div class="hint">その人の月報に「○○応援分 減発注」と載ります。金額や発注のデータは変わりません。</div>
+      </div>
+    </div>
+
     <div class="card">
       <label class="t">作業内容</label>
       <textarea id="content" placeholder="例:2階 配線、器具付け など"></textarea>
@@ -304,7 +313,7 @@
     $('me').innerHTML = '<option value="">選んでください</option>' + staff().map(function (w) { return '<option>' + esc(w.name) + '</option>'; }).join('');
     var saved = store('dezura_me');
     if (saved && staff().some(function (w) { return w.name === saved; })) { $('me').value = saved; loadRecent(); loadFav(); }
-    renderSites(); renderChips(); renderProcs(); renderWorkers();
+    renderSites(); renderChips(); renderProcs(); renderWorkers(); renderCut();
   }
 
   $('me').onchange = function () {
@@ -318,8 +327,25 @@
     st.type = b.getAttribute('data-v');
     Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
     st.sel.forEach(function (n) { st.amounts[n].base = st.type === '常用' ? baseOf(n) : 0; });
-    renderSites(); renderProcs(); renderWorkers();
+    renderSites(); renderProcs(); renderWorkers(); renderCut();
   };
+
+  // 常用の応援で減発注あり:請負元の職人を選ぶ(この現場で請負に入った人と「請負業者」を上に出す)
+  function renderCut() {
+    var on = st.type === '常用';
+    $('cutCard').classList.toggle('hide', !on);
+    $('cutBox').classList.toggle('hide', !on || !$('cut').checked);
+    var site = siteName(), cur = $('cutFor').value, s = D.sites.filter(function (x) { return x.name === site; })[0];
+    var names = D.workers.map(function (w) { return w.name; });
+    var cand = ((D.ukeoiBy && D.ukeoiBy[site]) || []).slice();
+    if (s && s.contractor && names.indexOf(s.contractor) >= 0 && cand.indexOf(s.contractor) < 0) cand.unshift(s.contractor);
+    var rest = names.filter(function (n) { return cand.indexOf(n) < 0; });
+    var opt = function (n) { return '<option>' + esc(n) + '</option>'; };
+    $('cutFor').innerHTML = '<option value="">選んでください</option>' +
+      (cand.length ? '<optgroup label="この現場の請負">' + cand.map(opt).join('') + '</optgroup><optgroup label="ほかの人">' : '') + rest.map(opt).join('') + (cand.length ? '</optgroup>' : '');
+    $('cutFor').value = cur && cand.concat(rest).indexOf(cur) >= 0 ? cur : cand.length === 1 ? cand[0] : '';
+  }
+  $('cut').onchange = renderCut;
 
 
   // ===== 現場えらび(あかさたな順+検索) =====
@@ -372,7 +398,7 @@
   function setSite(v) {
     $('site').value = v;
     $('siteOther').classList.toggle('hide', v !== OTHER);
-    closeSites(); renderSites(); renderProcs();
+    closeSites(); renderSites(); renderProcs(); renderCut();
   }
   function closeSites() { $('siteModal').style.display = 'none'; document.body.style.overflow = ''; }
   $('sitePick').onclick = function () {
@@ -593,6 +619,7 @@
       inputBy: $('me').value, date: $('date').value, type: st.type, site: siteName(),
       content: $('content').value.trim(), process: st.process,
       complete: $('complete').checked && !noPay(),
+      cut: st.type === '常用' && $('cut').checked, cutFor: st.type === '常用' && $('cut').checked ? $('cutFor').value : '',
       workers: st.sel.map(function (n) {
         var a = st.amounts[n];
         return noPay() ? { name: n, base: 0, fare: 0, material: 0, machines: [], reason: '' } :
@@ -604,6 +631,7 @@
     if (!p.site) throw new Error('現場を選んでください');
     if (!p.process) throw new Error('工程を選んでください');
     if (!p.workers.length) throw new Error('行った人を選んでください');
+    if (p.cut && !p.cutFor) throw new Error('減発注になる請負の職人を選んでください');
     return p;
   }
 
@@ -613,6 +641,7 @@
     var p; try { p = collect(); } catch (e) { showErr(e); return; }
     var h = kv('作業日', p.date.replace(/-/g, '/')) + kv('種別', p.type) + kv('現場', p.site);
     h += kv('工程', esc(p.process) + (p.complete ? ' <b style="color:#e8780c">→ 完了</b>' : ''), true);
+    if (p.cut) h += kv('減発注', p.cutFor + 'さんの請負分(応援)');
     if (p.content) h += kv('作業内容', p.content);
     p.workers.forEach(function (w) {
       var ex = exemptText(w.name);
@@ -647,7 +676,7 @@
 
   $('again').onclick = function () {
     $('doneView').classList.add('hide'); $('formView').classList.remove('hide'); $('bar').classList.remove('hide');
-    $('content').value = ''; $('complete').checked = false; st.process = '';
+    $('content').value = ''; $('complete').checked = false; st.process = ''; $('cut').checked = false; renderCut();
     st.sel.forEach(function (n) { var a = st.amounts[n]; a.fare = 0; a.material = 0; a.machines = []; a.reason = ''; });
     renderProcs(); renderWorkers(); loadRecent();
   };
@@ -662,7 +691,7 @@
         return '<div class="it">' + (r.editable ? '<button type="button" class="edbtn" data-i="' + i + '">修正</button>' : '') +
           '<span class="tag' + (r.type === '請負' ? ' k' : '') + '">' + esc(r.type) + '</span>' + apv + md(r.date) + ' ' + esc(r.site) + ' / ' + esc(r.worker) +
           ' <b style="float:right">' + yen(r.total) + '</b>' +
-          '<div class="s">' + (r.process ? esc(r.process) + (r.done ? ' 完了' : '') + ' ' : '') + esc(addText(r)) + '</div></div>';
+          '<div class="s">' + (r.process ? esc(r.process) + (r.done ? ' 完了' : '') + ' ' : '') + (r.cutFor ? '応援(' + esc(r.cutFor) + 'さん分 減発注) ' : '') + esc(addText(r)) + '</div></div>';
       }).join('');
     }).withFailureHandler(function () {}).getMyRecent(CODE, me);
   }
