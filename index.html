@@ -82,9 +82,7 @@
   .wi .ck { display:inline-block; width:22px; height:22px; border:2px solid var(--line); border-radius:6px; margin-right:10px; vertical-align:middle; text-align:center; line-height:18px; font-size:15px; color:#fff; }
   .wi .si.on .ck { background:var(--navy); border-color:var(--navy); }
   .wi .co { color:var(--muted); font-size:12px; margin-left:6px; font-weight:400; }
-  .team { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 12px 10px 16px; border-bottom:1px solid #eef0f3; background:#f7f9fc; font-size:15px; }
-  .team .tsel { flex:none; border:1px solid var(--navy); border-radius:8px; background:#fff; color:var(--navy); font-size:14px; font-weight:700; padding:8px 12px; }
-  .team .tsel.on { background:var(--navy); color:#fff; }
+  .team { padding:10px 12px 10px 16px; border-bottom:1px solid #eef0f3; background:#f7f9fc; font-size:15px; }
   .tm .wi .si { padding-left:32px; }
   .tm .wi .co { display:none; }
   .star { border:0; background:#fff; font-size:24px; padding:0 16px; color:#c5cbd3; }
@@ -471,8 +469,6 @@
 
   // ===== 行った人えらび(お気に入りが上) =====
   function companyOf(n) { var w = D.workers.filter(function (x) { return x.name === n; })[0]; return w ? w.company || '' : ''; }
-  // 同じ会社(設備)の下請けの人、全員
-  function teamOf(c) { return subs().filter(function (w) { return w.company === c; }).map(function (w) { return w.name; }); }
   function renderWorkerList() {
     var q = fold($('wQ').value);
     var own = staff().map(function (w) { return w.name; });
@@ -489,7 +485,7 @@
     favs = favs.concat(FAV.filter(function (n) { return own.indexOf(n) >= 0 && favs.indexOf(n) < 0 && hit(n); }));
     var rest = names.filter(function (n) { return FAV.indexOf(n) < 0 && hit(n); });
     var mine = own.filter(function (n) { return FAV.indexOf(n) < 0 && hit(n); });
-    // 会社(設備)ごとにまとめる。見出しの「まとめて選ぶ」で、その会社の人を全員選べる
+    // 会社(設備)ごとにまとめて、見出しの下に並べる
     var groups = [], loose = [];
     rest.forEach(function (n) {
       var c = companyOf(n);
@@ -499,16 +495,14 @@
       g.list.push(n);
     });
     var groupHtml = groups.map(function (g) {
-      var all = teamOf(g.c), allOn = all.every(function (n) { return st.sel.indexOf(n) >= 0; });
-      return '<div class="team"><b>【' + esc(g.c) + '】</b><button type="button" class="tsel' + (allOn ? ' on' : '') + '" data-c="' + esc(g.c) + '">' +
-        (allOn ? '✓ ' + all.length + '人を選択中(外す)' : 'まとめて選ぶ(' + all.length + '人)') + '</button></div>' +
+      return '<div class="team"><b>【' + esc(g.c) + '】</b></div>' +
         g.list.map(function (n) { return '<div class="tm">' + item(n) + '</div>'; }).join('');
     }).join('') + loose.map(item).join('');
     $('wItems').innerHTML = (favs.length ? '<div class="gh">★ お気に入り</div>' + favs.map(item).join('') : '') +
       (rest.length ? '<div class="gh">' + (favs.length ? 'ほかの人' : '下請け・ほかの会社') + '</div>' + groupHtml : '') +
       (mine.length ? '<div class="gh">大和設備</div>' + mine.map(item).join('') : '') ||
       '<div class="loading">見つかりません</div>';
-    $('wInfo').textContent = (st.sel.length ? st.sel.length + '人を選択中。' : '') + '【会社名】の「まとめて選ぶ」で全員を選べます。☆を押すとお気に入りになり、上に出ます';
+    $('wInfo').textContent = (st.sel.length ? st.sel.length + '人を選択中。' : '') + '☆を押すとお気に入りになり、上に出ます';
   }
   function closeWorkers() { $('wModal').style.display = 'none'; document.body.style.overflow = ''; }
   $('wPick').onclick = function () {
@@ -520,13 +514,6 @@
   $('wClose').onclick = closeWorkers;
   $('wQ').oninput = function () { renderWorkerList(); $('wItems').scrollTop = 0; };
   $('wItems').onclick = function (e) {
-    var t = e.target.closest('.tsel');
-    if (t) {
-      var all = teamOf(t.getAttribute('data-c')), on = !all.every(function (n) { return st.sel.indexOf(n) >= 0; });
-      all.forEach(function (n) { toggleWorker(n, on); });
-      renderWorkerList(); renderChips(); renderWorkers();
-      return;
-    }
     var s = e.target.closest('.wsel');
     if (s) {
       var n = s.getAttribute('data-n');
