@@ -132,6 +132,10 @@
         <select id="uStatus"><option value="">状態:すべて</option><option>施工前</option><option>施工中</option><option>完工</option><option>失注</option></select>
         <select id="uShow"><option value="">すべての現場(締めの期間に関係なく)</option><option value="now">この締めの期間に完了した工程がある現場</option><option value="open">未完了の工程がある現場</option></select>
       </div>
+      <div class="filters">
+        <button class="sbtn" id="syncDates">完了日を「現場」シートと外注発注台帳にまとめて反映</button>
+        <span class="hint" id="syncInfo" style="align-self:center">承認した日報の完了日を、「現場」シートの工程欄に書き込みます(普段は承認したときに自動で書かれます)</span>
+      </div>
       <div class="legend"><span><i style="background:#e3f4ea"></i>完了済み</span><span><i style="background:#fff4e6"></i>完了済みのうち、選んでいる締めの期間に完了(今回の支払い)</span><span class="apvOnly"><i style="background:#fdf0d5;border:1px dashed #e8780c"></i>完了の入力あり・承認待ち</span></div>
       <div class="panel"><table id="ukeoiTable"></table></div>
     </section>
@@ -630,6 +634,16 @@
         '<a class="btn sm" style="text-decoration:none;display:inline-block" href="' + esc(r.xlsxUrl) + '" target="_blank">Excelをダウンロード</a> ' +
         '<a href="' + esc(r.url) + '" target="_blank" style="margin-left:8px">スプレッドシートで開く</a>';
     }, function (e) { $('repBody').textContent = e.message || e; });
+  };
+
+  $('syncDates').onclick = function () {
+    var b = this; b.disabled = true; $('syncInfo').textContent = '反映しています…しばらくお待ちください';
+    run('adminSyncDates', [PIN], function (r) {
+      b.disabled = false;
+      $('syncInfo').textContent = '反映しました。「現場」シートの工程欄 ' + r.written + 'か所を更新、外注発注台帳を作り直しました' +
+        (r.skipped ? '。工程欄に工程名が書いてある現場 ' + r.skipped + '件は、日付を書き込んでいません' : '');
+      load();
+    }, function (e) { b.disabled = false; $('syncInfo').textContent = ''; showErr(e); });
   };
 
   $('exportBtn').onclick = function () {
