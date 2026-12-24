@@ -450,6 +450,11 @@
       '<tr class="foot"><td>合計</td><td class="n">' + t.days + '</td><td class="n">' + yen(t.base) + '</td><td class="n">' + yen(t.extra) + '</td><td class="n">' + yen(t.ukeoi) + '</td><td class="n">' + yen(t.total) + '</td><td class="n">' + (t.exemptPay ? yen(t.exemptPay) : '—') + '</td><td></td></tr></tbody>';
   }
 
+  // 「請負の進み具合」の現場名の下に出す注記
+  function ukeoiNote(s) {
+    return (!s.joyo && s.type === '常用' ? '<div class="hint">「現場」シートの種別は常用です(請負の入力があるため請負としても出ています)</div>' : '') +
+      (s.joyo && s.unlisted ? '<div class="hint">「現場」シートにない現場です</div>' : '');
+  }
   function renderUkeoi() {
     var fs = $('uStatus').value, sh = $('uShow').value, ft = $('uType').value;
     // 常用の現場は完了の記録を並べるだけ(金額・支払いには入らない)
@@ -476,7 +481,7 @@
             '<div class="a">¥' + yen(p.amount) + '</div>' + (p.exempt ? '<div class="d">免税 支払額 ¥' + yen(p.pay) + '</div>' : p.mixed ? '<div class="d">免税と課税の人が混在(消費税10%で計算)</div>' : '') + '<div class="d">' + state + '</div></td>';
         }).join('');
         for (var j = s.processes.length; j < max; j++) cells += '<td></td>';
-        return '<tr><td>' + '<span class="tag' + (s.joyo ? '' : ' k') + '">' + (s.joyo ? '常用' : '請負') + '</span> ' + esc(s.name) + (s.active ? '' : ' <span class="hint">(無効)</span>') + (s.contractor ? '<div class="hint">請負業者:' + esc(s.contractor) + '</div>' : '') + '</td><td><span class="tag' + (s.status === '施工中' ? ' ok' : '') + '">' + esc(s.status) + '</span></td><td class="n">' + (s.joyo ? '<span class="hint">—</span>' : yen(s.contract)) + '</td>' + cells +
+        return '<tr><td>' + '<span class="tag' + (s.joyo ? '' : ' k') + '">' + (s.joyo ? '常用' : '請負') + '</span> ' + esc(s.name) + (s.active ? '' : ' <span class="hint">(無効)</span>') + (s.contractor ? '<div class="hint">請負業者:' + esc(s.contractor) + '</div>' : '') + ukeoiNote(s) + '</td><td><span class="tag' + (s.status === '施工中' ? ' ok' : '') + '">' + esc(s.status) + '</span></td><td class="n">' + (s.joyo ? '<span class="hint">—</span>' : yen(s.contract)) + '</td>' + cells +
           '<td>' + n + ' / ' + s.processes.length + '</td></tr>';
       }).join('') + '</tbody>';
   }
