@@ -235,7 +235,7 @@
       <div class="row" id="eOtherRow"><span>その他</span><input type="number" id="eOther" inputmode="numeric" min="0"></div>
     </div>
     <div class="nopay hide" id="eNoPay">「その他」は工程の記録だけです。金額は0円になります。</div>
-    <label class="hint" id="eAllBox" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="eAll" checked style="width:20px;height:20px"> 一緒に送った他の人の 作業日・現場・工程・作業内容 もそろえて直す(承認前の人だけ)</label>
+    <label class="hint" id="eAllBox" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="eAll" style="width:20px;height:20px"> 一緒に送った他の人の 作業日・現場・工程・作業内容 もそろえて直す(承認前の人だけ)</label>
     <div style="display:flex;gap:10px;margin-top:16px">
       <button class="btn sub" id="eBack" style="flex:1">やめる</button>
       <button class="btn" id="eSave" style="flex:2">修正を保存</button>
@@ -726,6 +726,7 @@
       return '<label class="mch' + (on ? ' on' : '') + '"><input type="checkbox" data-em="' + esc(n) + '"' + (on ? ' checked' : '') + '>' + esc(n) + ' ' + yen(priceOf(n)) + '</label>';
     }).join('') : '';
     eView();
+    $('eAll').checked = false;   // 一緒に送った人もそろえるかは、毎回チェックを外した状態から選ぶ
     $('eAllBox').style.display = RECENT.some(function (x) { return x !== r && x.id.replace(/-\d+$/, '') === r.id.replace(/-\d+$/, ''); }) ? 'flex' : 'none';
     $('editModal').style.display = 'flex';
   };

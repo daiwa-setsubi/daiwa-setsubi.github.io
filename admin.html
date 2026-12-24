@@ -393,7 +393,7 @@
     $('eDone').checked = r.done; $('eErr').style.display = 'none';
     fillProc(r.process);
     noPayView();
-    $('eAll').checked = m.length > 0;
+    $('eAll').checked = false;   // 一緒に入力された人もそろえるかは、毎回チェックを外した状態から選ぶ
     $('eAllRow').classList.toggle('hide', !m.length);
     $('eAllText').textContent = '一緒に入力された ' + m.map(function (x) { return x.worker; }).join('、') + ' も、作業日から作業内容までを同じ内容に直す';
     $('editDlg').style.display = 'flex';
